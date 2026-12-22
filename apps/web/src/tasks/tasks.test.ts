@@ -9,7 +9,7 @@ import {
   taskContextRecords,
   withTaskReference,
 } from "./taskReference";
-import { parseTasks, taskSections, type Task } from "./tasksStore";
+import { parseTasks, taskSections, type Task, type TaskSection } from "./tasksStore";
 
 const task = (id: string, change: Partial<Task> = {}): Task => ({
   id,
@@ -51,7 +51,7 @@ describe("taskSections", () => {
     task("loose-work", { spaceId: "work" }),
     task("gone", { projectKey: "removed" }),
   ];
-  const ids = (sections: ReturnType<typeof taskSections>) =>
+  const ids = (sections: readonly TaskSection<unknown>[]) =>
     sections.map((section) => section.tasks.map((entry) => entry.id));
 
   it("lists every task without a space, also one whose project is gone", () => {

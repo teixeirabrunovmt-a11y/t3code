@@ -3944,12 +3944,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onClearSearch={clearThreadSearch}
             />
             <InboxButton active={inboxOpen} count={inbox.count} onToggle={toggleInbox} />
-            <TasksButton
-              groups={projectGroups}
-              spaceGroups={spaceGroups}
-              activeSpaceId={activeSpaceId}
-            />
-            <NotesButton />
+            <div className="@container/pages flex gap-1">
+              <TasksButton
+                groups={projectGroups}
+                spaceGroups={spaceGroups}
+                activeSpaceId={activeSpaceId}
+              />
+              <NotesButton />
+            </div>
             <BotsSection
               groups={scopeGroups}
               allGroups={projectGroups}

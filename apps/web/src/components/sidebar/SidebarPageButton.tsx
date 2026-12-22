@@ -50,11 +50,19 @@ export function SidebarPageButton({
   }, [toggleByKey]);
   return (
     <SharedTooltipTrigger
-      render={<SidebarMenuButton type="button" isActive={active} onClick={toggle} />}
+      render={
+        <SidebarMenuButton
+          type="button"
+          isActive={active}
+          onClick={toggle}
+          className="min-w-0 flex-1"
+        />
+      }
       label={active ? closeLabel : openLabel}
     >
       {icon}
-      <span className="min-w-0 flex-1 truncate">{name}</span>
+      {/* Two pages share a row: in a narrow sidebar only their icons and counts fit. */}
+      <span className="min-w-0 flex-1 truncate @max-[13.5rem]/pages:sr-only">{name}</span>
       {count > 0 ? <span className="text-xs tabular-nums">{count}</span> : null}
     </SharedTooltipTrigger>
   );

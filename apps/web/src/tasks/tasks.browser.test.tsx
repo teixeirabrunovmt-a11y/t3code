@@ -95,7 +95,13 @@ it("adds a task to a project and starts it in a new thread", async () => {
     Effect.succeed({ ...input, contents: "{}", byteLength: 2, truncated: false }),
   );
   await using _app = await openApp();
-  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  const tasksButton = page.getByRole("button", { name: "Tasks", exact: true });
+  const notesButton = page.getByRole("button", { name: "Notes", exact: true });
+  // The two pages share a row of the sidebar.
+  expect(tasksButton.element().getBoundingClientRect().top).toBe(
+    notesButton.element().getBoundingClientRect().top,
+  );
+  await tasksButton.click();
   await page.getByRole("combobox", { name: "Project of the new task" }).click();
   await page.getByRole("option", { name: "render" }).click();
   await page.getByRole("textbox", { name: "New task" }).fill("Fix the login");
