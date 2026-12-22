@@ -1,0 +1,317 @@
+/* Mata: a serra with araucarias in the night mist. One landscape runs behind the whole window;
+   gold appears only where there is light. */
+@font-face {
+  font-family: "Mata Display";
+  font-weight: 500;
+  src: url("data:font/woff2;base64,@@500@@") format("woff2");
+}
+@font-face {
+  font-family: "Mata Display";
+  font-weight: 700;
+  src: url("data:font/woff2;base64,@@700@@") format("woff2");
+}
+:root {
+  --mata-display: "Mata Display", Candara, "Segoe UI Variable Display", sans-serif;
+  --mata-scene: var(--theme-background-image, linear-gradient(#0a1411, #1c3a30 62%, #07110e));
+  --mata-edge: #2c4a3e;
+  --mata-glow: 243 201 105;
+  --mata-lift: 0 18px 40px -20px rgb(1 6 4 / 0.9), 0 2px 6px rgb(1 6 4 / 0.35);
+}
+::selection {
+  background: #7a6324;
+  color: #fffaeb;
+}
+.composer-tiptap {
+  caret-color: #f3c969;
+}
+svg.lucide {
+  stroke-width: 1.6;
+}
+
+/* The landscape. Fixed, so the sidebar and the chat look out on the same view. */
+[data-workspace-area="conversation"],
+:is([data-workspace-area="tasks"], [data-workspace-area="notes"]) {
+  background: var(--mata-scene) center bottom / cover no-repeat fixed #0a1411 !important;
+}
+:is([data-workspace-area="tasks"], [data-workspace-area="notes"]) .bg-background,
+.messages-timeline-scroll {
+  background: transparent !important;
+}
+[data-slot="sidebar-inner"] {
+  background:
+    linear-gradient(rgb(5 12 10 / 0.74), rgb(5 12 10 / 0.6) 62%, rgb(5 12 10 / 0.5)),
+    var(--mata-scene) center bottom / cover no-repeat fixed #07100d !important;
+  border-right: 1px solid rgb(150 205 180 / 0.1) !important;
+}
+[data-chat-header],
+:is([data-workspace-area="tasks"], [data-workspace-area="notes"]) header {
+  background: linear-gradient(rgb(9 18 15 / 0.92), rgb(9 18 15 / 0.78)) !important;
+  border-bottom: 1px solid rgb(150 205 180 / 0.1) !important;
+}
+
+/* Voice */
+[data-chat-header],
+:is([data-workspace-area="tasks"], [data-workspace-area="notes"]) :is(h1, h2),
+[data-slot="dialog-popup"] h2,
+.chat-markdown :is(h1, h2, h3, h4) {
+  font-family: var(--mata-display) !important;
+  letter-spacing: 0.008em !important;
+  word-spacing: 0.06em;
+}
+[data-chat-header],
+:is([data-workspace-area="tasks"], [data-workspace-area="notes"]) h1 {
+  font-size: 16.5px;
+  font-weight: 700;
+}
+[data-workspace-area="tasks"] h2 {
+  font-size: 17px !important;
+  font-weight: 700 !important;
+}
+[data-workspace-area="conversation"] h1:not([data-chat-header] *, .chat-markdown *) {
+  font-family: var(--mata-display) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+}
+
+/* Sidebar rows: the open one is a lighter leaf */
+[data-slot="sidebar-inner"] [data-thread-item] :is(a, button),
+[data-slot="sidebar-inner"] [data-slot="sidebar-menu-button"] {
+  border-radius: 10px !important;
+}
+[data-slot="sidebar-inner"] [data-thread-item] [aria-current]:not([aria-current="false"]),
+[data-slot="sidebar-inner"] [data-active]:not([data-active="false"]) {
+  background: #24443a !important;
+  box-shadow: inset 0 1px 0 rgb(206 244 224 / 0.1) !important;
+  color: #f1f7f3 !important;
+}
+[data-slot="sidebar-inner"] [data-thread-item] [aria-current]:not([aria-current="false"]) * {
+  color: #e6f1eb;
+}
+
+/* Surfaces: dark water and leaf */
+[data-thread-details-card] {
+  background: rgb(14 27 22 / 0.9) !important;
+  border: 1px solid var(--mata-edge) !important;
+  border-radius: 18px !important;
+  box-shadow:
+    inset 0 1px 0 rgb(200 240 220 / 0.08),
+    var(--mata-lift) !important;
+}
+[data-user-message-bubble] {
+  background: linear-gradient(160deg, #28493d, #1b352c) !important;
+  border: 0 !important;
+  color: #f1f7f3 !important;
+  border-radius: 20px 20px 4px 20px !important;
+  box-shadow:
+    inset 0 1px 0 rgb(206 244 224 / 0.18),
+    var(--mata-lift) !important;
+}
+.chat-markdown {
+  font-size: 15px;
+  line-height: 1.68;
+}
+.chat-markdown p {
+  text-wrap: pretty;
+}
+.chat-markdown strong {
+  color: #fbfdfb;
+  font-weight: 650;
+}
+.chat-markdown li::marker {
+  color: #8fc4ab;
+}
+.chat-markdown :not(pre) > code {
+  background: rgb(150 205 180 / 0.13) !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  color: #d3f0e0 !important;
+}
+.chat-markdown a {
+  color: #8fe0be !important;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.chat-markdown blockquote {
+  border-inline-start: 1px solid #6fa48c !important;
+  color: #bfdccd !important;
+}
+.chat-markdown-codeblock {
+  background: rgb(5 12 10 / 0.93) !important;
+  border: 1px solid #22392f !important;
+  border-radius: 14px !important;
+  box-shadow: inset 0 2px 10px rgb(0 0 0 / 0.5) !important;
+}
+
+/* Composer: unlit glass at rest, a lantern while you write */
+[data-slot="composer-host"] {
+  background: linear-gradient(rgb(23 42 35 / 0.95), rgb(15 29 24 / 0.97)) !important;
+  border: 1px solid #355848 !important;
+  border-radius: 22px !important;
+  box-shadow:
+    inset 0 1px 0 rgb(206 244 224 / 0.13),
+    0 24px 60px -24px rgb(1 6 4 / 0.95) !important;
+  transition:
+    border-color 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 620ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-slot="composer-host"] > * {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+[data-slot="composer-host"]:focus-within {
+  border-color: rgb(var(--mata-glow) / 0.62) !important;
+  box-shadow:
+    inset 0 1px 0 rgb(255 236 184 / 0.3),
+    inset 0 -26px 50px -30px rgb(var(--mata-glow) / 0.32),
+    0 22px 90px -14px rgb(var(--mata-glow) / 0.26),
+    0 -10px 70px -24px rgb(var(--mata-glow) / 0.22) !important;
+}
+[data-chat-composer-form] button[type="submit"]:not(:disabled) {
+  background: radial-gradient(circle at 50% 30%, #ffe6a3, #eebb4d 72%) !important;
+  color: #1a1606 !important;
+  box-shadow: 0 6px 24px -4px rgb(var(--mata-glow) / 0.55) !important;
+}
+[data-chat-composer-form] button[type="submit"]:disabled {
+  background: rgb(150 205 180 / 0.16) !important;
+  color: #b9d3c6 !important;
+}
+
+/* Tasks and controls */
+[data-workspace-area="tasks"] ul {
+  background: rgb(14 27 22 / 0.88) !important;
+  border-color: var(--mata-edge) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--mata-lift);
+}
+[data-slot="select-trigger"],
+:is([data-slot="input-control"], [data-slot="textarea-control"]).border {
+  background: rgb(9 19 15 / 0.85) !important;
+  border-radius: 11px !important;
+}
+[data-slot="select-trigger"].border-input,
+:is([data-slot="input-control"], [data-slot="textarea-control"]).border:not(:focus-within) {
+  border-color: #42695a !important;
+}
+[data-slot="button"] {
+  border-radius: 11px;
+}
+[data-slot="checkbox"] {
+  border-color: #6b9884 !important;
+  border-radius: 6px !important;
+}
+:is(
+  [data-slot="dialog-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="menu-popup"],
+  [data-slot="tooltip-popup"]
+) {
+  background: #14251f !important;
+  border: 1px solid #34574a !important;
+  box-shadow:
+    inset 0 1px 0 rgb(206 244 224 / 0.09),
+    0 24px 60px -20px rgb(0 0 0 / 0.85) !important;
+}
+:is([data-slot="dialog-popup"], [data-slot="popover-popup"], [data-slot="menu-popup"]) {
+  border-radius: 16px !important;
+}
+[data-thread-terminal-drawer] {
+  background: #07100d !important;
+  border-top: 1px solid var(--mata-edge) !important;
+}
+:focus-visible:not(.composer-tiptap) {
+  outline-color: #f3c969;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #355848;
+  background-clip: content-box;
+  border: 3px solid transparent;
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #4d7a66;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="composer-host"] {
+    transition: none;
+  }
+}
+/* The row under the composer sits straight on the landscape. */
+[data-slot="composer-context-strip"],
+[data-slot="composer-context-strip"]::before {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+[data-slot="composer-context-strip"] * {
+  color: #c3d8cd !important;
+}
+
+/* Off switches: the field color equals the card, so the track needs its own. */
+[data-slot="switch"][data-unchecked],
+[data-slot="switch"][data-mixed] {
+  background-color: #2c4a3f !important;
+}
+[data-slot="switch"][data-unchecked]:not(:focus-visible) {
+  box-shadow: inset 0 0 0 1px #5f8a78;
+}
+
+/* The title bar of the sidebar is a window onto the forest */
+[data-slot="sidebar-inner"] {
+  isolation: isolate;
+}
+[data-slot="sidebar-inner"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--workspace-topbar-height, 52px) + 12px);
+  box-sizing: border-box;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--mata-scene) 62% -280px / 700px auto no-repeat;
+  filter: brightness(1.3) saturate(1.1);
+  -webkit-mask-image: linear-gradient(
+    #000 35%,
+    rgb(0 0 0 / 0.74) 55%,
+    rgb(0 0 0 / 0.3) 77%,
+    rgb(0 0 0 / 0.08) 91%,
+    transparent
+  );
+  mask-image: linear-gradient(
+    #000 35%,
+    rgb(0 0 0 / 0.74) 55%,
+    rgb(0 0 0 / 0.3) 77%,
+    rgb(0 0 0 / 0.08) 91%,
+    transparent
+  );
+}
+[data-slot="sidebar-brand"] {
+  align-items: center !important;
+  font-family: var(--mata-display) !important;
+  font-weight: 700 !important;
+  font-size: 16px !important;
+  letter-spacing: 0 !important;
+  filter: drop-shadow(0 1px 3px rgb(3 10 7 / 0.8));
+}
+[data-slot="sidebar-brand"] > svg {
+  color: #f4fbf3;
+}
+[data-slot="sidebar-brand"] > span {
+  color: #b5ebcf !important;
+}
+
+/* Notes: a page of dark leaf laid over the landscape, so long text stays readable */
+[data-workspace-area="notes"] > .bg-background {
+  background: linear-gradient(rgb(12 24 19 / 0.9), rgb(12 24 19 / 0.8)) !important;
+}
+[data-workspace-area="notes"] [aria-current="true"] {
+  background: #24443a !important;
+}
