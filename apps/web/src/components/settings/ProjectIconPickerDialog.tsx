@@ -216,34 +216,30 @@ function LucideIconPane({
   );
 }
 
-export function EmojiPane<Draft extends { readonly emoji: string }>({
+function EmojiPane({
   draft,
-  categories = PROJECT_EMOJI_CATEGORIES,
   pickedEmoji,
   onDraftChange,
   onPickedEmojiChange,
   onKeyDown,
 }: {
-  readonly draft: Draft;
-  readonly categories?: typeof PROJECT_EMOJI_CATEGORIES;
+  readonly draft: ProjectIconDraft;
   readonly pickedEmoji: string;
-  readonly onDraftChange: (draft: Draft) => void;
+  readonly onDraftChange: (draft: ProjectIconDraft) => void;
   readonly onPickedEmojiChange: (emoji: string) => void;
   readonly onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const [customEmoji, setCustomEmoji] = useState(
-    categories.some(({ emojis }) => emojis.some((option) => option.emoji === draft.emoji))
-      ? ""
-      : draft.emoji,
+    PROJECT_EMOJIS.some((option) => option.emoji === draft.emoji) ? "" : draft.emoji,
   );
   return (
     <div className="space-y-3">
       <div className="h-56">
         <ScrollArea scrollFade>
           <div className="space-y-3 p-0.5">
-            {categories.map((category) => (
+            {PROJECT_EMOJI_CATEGORIES.map((category) => (
               <section key={category.emojis[0]?.emoji} aria-label={m(category.label)}>
                 <PickerSectionLabel>{m(category.label)}</PickerSectionLabel>
                 <div className={GRID_CLASS_NAME}>

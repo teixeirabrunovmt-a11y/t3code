@@ -52,7 +52,7 @@ export const SPACE_COLOR_CLASS_NAMES: Record<
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** The first character, so a name that starts with an emoji shows the emoji. */
-export function nameInitial(name: string): string {
+function nameInitial(name: string): string {
   const [first] = graphemes.segment(name.trim());
   return first?.segment.toUpperCase() ?? "";
 }

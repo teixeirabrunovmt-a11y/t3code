@@ -2,13 +2,11 @@ import type { EnvironmentId, ModelSelection, RuntimeMode } from "@t3tools/contra
 import { createModelSelection } from "@t3tools/shared/model";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages } from "gt-react";
-import { PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { ProviderModelPicker } from "../components/chat/ProviderModelPicker";
 import { runtimeModeConfig, runtimeModeOptions } from "../components/chat/runtimeModeConfig";
 import { TraitsPicker } from "../components/chat/TraitsPicker";
-import { EmojiPane } from "../components/settings/ProjectIconPickerDialog";
 import { Button } from "../components/ui/button";
 import {
   Dialog,
@@ -28,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { Switch } from "../components/ui/switch";
+import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { Textarea } from "../components/ui/textarea";
 import { useEnvironmentSettings, usePrimarySettings } from "../hooks/useSettings";
 import { getCustomModelOptionsByInstance } from "../modelSelection";
@@ -36,17 +34,15 @@ import {
   providerInstanceEntriesFor,
   resolveProjectDefaultProviderModelSelection,
 } from "../providerInstances";
-import { firstEmoji } from "../projectIconOptions";
+import { cn } from "../lib/utils";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
-import { ColorField, ProjectsField } from "../spaces/dialogFields";
-import { SPACE_COLORS } from "../spaces/spacesStore";
+import { ProjectsField } from "../spaces/dialogFields";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import {
   primaryServerProvidersIgnoringCheckedAtAtom,
   providersIgnoringCheckedAtAtom,
 } from "../state/server";
 import { BotBadge } from "./BotBadge";
-import { BOT_EMOJI_CATEGORIES, unusedBotEmoji } from "./botFaces";
 import {
   isBotInGroup,
   setBotInGroup,
@@ -55,6 +51,8 @@ import {
   type BotDraft,
   type BotEditor,
 } from "./botsStore";
+import { MonkeyFace } from "./MonkeyFace";
+import { MONKEYS, nextMonkey, type MonkeyId } from "./monkeys";
 
 const PROJECT_DEFAULT = "default";
 
@@ -151,13 +149,44 @@ function ModelField({
   );
 }
 
+function MonkeyPicker({ value, onPick }: { value: MonkeyId; onPick: (monkey: MonkeyId) => void }) {
+  const gt = useGT();
+  const m = useMessages();
+  return (
+    <section aria-label={gt`Face`} className="flex flex-col gap-2">
+      <p className="text-sm font-medium">{gt`Face`}</p>
+      <div className="grid grid-cols-4 gap-1 sm:grid-cols-8">
+        {MONKEYS.map((monkey) => (
+          <SharedTooltipTrigger
+            key={monkey.id}
+            render={
+              <button
+                type="button"
+                aria-label={m(monkey.label)}
+                aria-pressed={value === monkey.id}
+                onClick={() => onPick(monkey.id)}
+                className={cn(
+                  "grid cursor-pointer place-items-center rounded-lg p-1.5 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                  value === monkey.id && "bg-accent ring-1 ring-ring ring-inset",
+                )}
+              />
+            }
+            label={m(monkey.label)}
+          >
+            <span className="size-10">
+              <MonkeyFace monkey={monkey.id} />
+            </span>
+          </SharedTooltipTrigger>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function newBotDraft(bots: readonly Bot[], projectKeys: readonly string[]): BotDraft {
   return {
     name: "",
-    emoji: unusedBotEmoji(bots.map((bot) => bot.emoji)),
-    disc: true,
-    color:
-      SPACE_COLORS.find((color) => bots.every((bot) => bot.color !== color)) ?? SPACE_COLORS[0],
+    monkey: nextMonkey(bots.map((bot) => bot.monkey)),
     instructions: "",
     modelSelection: null,
     runtimeMode: null,
@@ -186,7 +215,6 @@ export function BotDialog({
       (editor.kind === "edit" ? bots.find((bot) => bot.id === editor.botId) : undefined) ??
       newBotDraft(bots, editor.kind === "create" ? editor.projectKeys : []),
   );
-  const [choosingFace, setChoosingFace] = useState(false);
   const update = (change: Partial<BotDraft>) => setDraft((current) => ({ ...current, ...change }));
   const name = draft.name.trim();
   const permissionLabel = (mode: RuntimeMode | null) =>
@@ -226,18 +254,7 @@ export function BotDialog({
           </DialogHeader>
           <DialogPanel>
             <div className="flex items-end gap-3">
-              <button
-                type="button"
-                aria-label={gt`Choose a face`}
-                aria-expanded={choosingFace}
-                onClick={() => setChoosingFace(!choosingFace)}
-                className="relative shrink-0 cursor-pointer rounded-full outline-none hover:brightness-105 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-              >
-                <BotBadge bot={draft} size="xl" />
-                <span className="absolute -right-1 -bottom-1 grid size-6 place-items-center rounded-full border bg-popover text-muted-foreground">
-                  <PencilIcon aria-hidden className="size-3" />
-                </span>
-              </button>
+              <BotBadge bot={draft} size="xl" motion="lively" />
               <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <Label htmlFor={`${id}-name`}>{gt({
                   context: "label, name of a bot",
@@ -252,30 +269,7 @@ export function BotDialog({
                 />
               </div>
             </div>
-            {choosingFace ? (
-              <EmojiPane
-                draft={{ emoji: draft.emoji ?? "" }}
-                categories={BOT_EMOJI_CATEGORIES}
-                pickedEmoji={draft.emoji ?? ""}
-                onPickedEmojiChange={() => setChoosingFace(false)}
-                // Text that is not an emoji yet keeps the face the bot has.
-                onDraftChange={({ emoji }) => update({ emoji: firstEmoji(emoji) ?? draft.emoji })}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-                  event.preventDefault();
-                  setChoosingFace(false);
-                }}
-              />
-            ) : null}
-            <ColorField value={draft.color} onChange={(color) => update({ color })} />
-            <div className="flex items-center justify-between gap-3">
-              <Label htmlFor={`${id}-disc`}>{gt`Color behind the emoji`}</Label>
-              <Switch
-                id={`${id}-disc`}
-                checked={draft.disc}
-                onCheckedChange={(disc) => update({ disc })}
-              />
-            </div>
+            <MonkeyPicker value={draft.monkey} onPick={(monkey) => update({ monkey })} />
             <div className="flex flex-col gap-2">
               <Label htmlFor={`${id}-instructions`}>{gt`Instructions`}</Label>
               <Textarea

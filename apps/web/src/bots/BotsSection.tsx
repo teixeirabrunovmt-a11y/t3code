@@ -25,9 +25,17 @@ import {
   useBotsStore,
   type Bot,
 } from "./botsStore";
+import type { MonkeyMotion } from "./MonkeyFace";
 
 const FACE_BUTTON_CLASS_NAME =
   "relative shrink-0 cursor-pointer rounded-full outline-none hover:brightness-110 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+
+const DOT_MOTION = {
+  attention: "attention",
+  failed: "attention",
+  unread: "done",
+  working: "working",
+} as const satisfies Record<keyof typeof FOLDER_DOT_LABEL, MonkeyMotion>;
 
 export type StartBot = (bot: Bot, group: SidebarProjectSnapshot) => void;
 
@@ -210,9 +218,9 @@ export const BotsSection = memo(function BotsSection({
       className="mt-1 flex flex-wrap items-center gap-2 px-(--sidebar-row-content-inset) py-1"
     >
       {bots.map((bot) => {
-        const dot = resolveSidebarFolderDot(
-          open.filter((thread) => findBotForThreadGroup([bot], thread.group)),
-        );
+        const botThreads = open.filter((thread) => findBotForThreadGroup([bot], thread.group));
+        const dot = resolveSidebarFolderDot(botThreads);
+        const motion = dot ? DOT_MOTION[dot] : botThreads.length > 0 ? "still" : "sleeping";
         return (
           <SharedTooltipTrigger
             key={bot.id}
@@ -231,7 +239,7 @@ export const BotsSection = memo(function BotsSection({
             }
             label={bot.name}
           >
-            <BotBadge bot={bot} size="lg" />
+            <BotBadge bot={bot} size="lg" motion={motion} />
             <span className="sr-only">{bot.name}</span>
             {dot ? (
               <span

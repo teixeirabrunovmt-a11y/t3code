@@ -3,7 +3,7 @@ import { create } from "zustand";
 
 import { randomUUID } from "../lib/utils";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
-import { SPACE_COLORS, type SpaceColor } from "../spaces/spacesStore";
+import { MONKEYS, nextMonkey, type MonkeyId } from "./monkeys";
 
 export const BOTS_STORAGE_KEY = "t3code:bots:v1";
 /** Marks a dragged bot; its data is the bot id. */
@@ -21,11 +21,7 @@ export interface Bot {
   /** Also names its memory files and its thread group, so a rename keeps both. */
   readonly id: string;
   readonly name: string;
-  readonly color: SpaceColor;
-  /** `null` shows the first character of the name. */
-  readonly emoji: string | null;
-  /** Whether the emoji sits on a disc of the bot's color. */
-  readonly disc: boolean;
+  readonly monkey: MonkeyId;
   readonly instructions: string;
   /** `null` uses the project's default. */
   readonly modelSelection: ModelSelection | null;
@@ -85,20 +81,26 @@ export function parseBots(raw: string | null): PersistedBots {
   if (typeof parsed !== "object" || parsed === null) return empty;
   const { bots: rawBots } = parsed as Record<string, unknown>;
   if (!Array.isArray(rawBots)) return empty;
+  const savedMonkey = (value: unknown) =>
+    MONKEYS.find(({ id }) => id === (value as { monkey?: unknown } | null)?.monkey)?.id;
+  const used = rawBots.flatMap((value: unknown) => savedMonkey(value) ?? []);
   const bots = rawBots.flatMap((value: unknown): Bot[] => {
     if (typeof value !== "object" || value === null) return [];
     const bot = value as Record<string, unknown>;
     // The id becomes part of a file name, so anything but a slug is refused.
     if (typeof bot.id !== "string" || !/^[a-z0-9-]{1,48}$/.test(bot.id)) return [];
     if (typeof bot.name !== "string") return [];
+    let monkey = savedMonkey(bot);
+    if (monkey === undefined) {
+      // Saved before bots had monkeys.
+      monkey = nextMonkey(used);
+      used.push(monkey);
+    }
     return [
       {
         id: bot.id,
         name: bot.name,
-        color: SPACE_COLORS.find((color) => color === bot.color) ?? SPACE_COLORS[0],
-        // The thread group's icon accepts at most 32 characters.
-        emoji: typeof bot.emoji === "string" && /^\S{1,32}$/.test(bot.emoji) ? bot.emoji : null,
-        disc: bot.disc !== false,
+        monkey,
         instructions: typeof bot.instructions === "string" ? bot.instructions : "",
         modelSelection: parseModelSelection(bot.modelSelection),
         runtimeMode: RUNTIME_MODES.find((mode) => mode === bot.runtimeMode) ?? null,
@@ -137,11 +139,12 @@ export function botsForGroups(
 }
 
 /** The thread group that marks a bot's threads. The server stores it with each thread. */
-export function botThreadGroup(bot: Pick<Bot, "id" | "name" | "emoji">): ThreadGroup {
+export function botThreadGroup(bot: Pick<Bot, "id" | "name" | "monkey">): ThreadGroup {
+  const { emoji } = MONKEYS.find(({ id }) => id === bot.monkey)!;
   return {
     id: `${BOT_GROUP_PREFIX}${bot.id}` as ThreadGroup["id"],
     name: bot.name,
-    ...(bot.emoji === null ? {} : { icon: { kind: "emoji", emoji: bot.emoji } }),
+    icon: { kind: "emoji", emoji },
   };
 }
 

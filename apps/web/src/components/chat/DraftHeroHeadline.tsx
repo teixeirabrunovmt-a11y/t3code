@@ -18,7 +18,7 @@ import { useRef, useState } from "react";
 import { openCommandPalette } from "~/commandPaletteBus";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { primaryServerKeybindingsAtom } from "~/state/server";
-import { BotBadge, botLabel } from "../../bots/BotBadge";
+import { BotBadge } from "../../bots/BotBadge";
 import { findBotForThreadGroup, useBotsStore } from "../../bots/botsStore";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
@@ -279,7 +279,7 @@ export function DraftHeroHeadline({
       {bot ? (
         <p className="mt-2 flex max-w-full items-center justify-center gap-1.5 text-muted-foreground text-sm">
           <BotBadge bot={bot} />
-          <span className="min-w-0 truncate">{gt`With ${{ bot: botLabel(bot) }}`}</span>
+          <span className="min-w-0 truncate">{gt`With ${{ bot: bot.name }}`}</span>
         </p>
       ) : groupName === null || !sendsToGroup ? null : (
         <p className="mt-2 flex max-w-full items-center justify-center gap-1.5 text-muted-foreground text-sm">

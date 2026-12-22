@@ -2,61 +2,23 @@ import type { ThreadGroup } from "@t3tools/contracts";
 
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { cn } from "../lib/utils";
-import { nameInitial, SPACE_COLOR_CLASS_NAMES } from "../spaces/SpaceBadge";
-import type { SpaceColor } from "../spaces/spacesStore";
 import { findBotForThreadGroup, useBotsStore, type Bot } from "./botsStore";
+import { MonkeyFace, type MonkeyMotion } from "./MonkeyFace";
 
-const DISC_CLASS_NAMES: Record<SpaceColor, string> = {
-  red: "bg-red-300",
-  orange: "bg-orange-300",
-  amber: "bg-amber-300",
-  green: "bg-green-300",
-  teal: "bg-teal-300",
-  blue: "bg-blue-300",
-  violet: "bg-violet-300",
-  pink: "bg-pink-300",
-};
+const SIZE_CLASS_NAMES = { sm: "size-5", lg: "size-7", xl: "size-14" } as const;
 
-const SIZE_CLASS_NAMES = {
-  sm: { box: "size-5", letter: "text-2xs", onDisc: "text-xs", bare: "text-sm" },
-  lg: { box: "size-7", letter: "text-sm", onDisc: "text-base", bare: "text-xl" },
-  xl: { box: "size-14", letter: "text-2xl", onDisc: "text-3xl", bare: "text-4xl" },
-} as const;
-
-const isEmoji = (text: string) => /\p{Extended_Pictographic}/u.test(text);
-
-/** The name beside a badge: without a leading emoji that the badge already shows. */
-export function botLabel(bot: Pick<Bot, "name" | "emoji">): string {
-  const initial = nameInitial(bot.name);
-  if (!isEmoji(initial) || (bot.emoji !== null && bot.emoji !== initial)) return bot.name;
-  return bot.name.trim().slice(initial.length).trim() || bot.name;
-}
-
-/** A bot's face: its emoji, or the first letter of its name. */
 export function BotBadge({
   bot,
   size = "sm",
+  motion = "still",
 }: {
-  bot: Pick<Bot, "name" | "color" | "emoji" | "disc">;
+  bot: Pick<Bot, "monkey">;
   size?: keyof typeof SIZE_CLASS_NAMES;
+  motion?: MonkeyMotion;
 }) {
-  const initial = nameInitial(bot.name);
-  const emoji = bot.emoji ?? (isEmoji(initial) ? initial : null);
-  const classNames = SIZE_CLASS_NAMES[size];
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid shrink-0 place-items-center rounded-full leading-none select-none",
-        classNames.box,
-        emoji === null
-          ? ["font-semibold", classNames.letter, SPACE_COLOR_CLASS_NAMES[bot.color].badge]
-          : bot.disc
-            ? [classNames.onDisc, DISC_CLASS_NAMES[bot.color]]
-            : classNames.bare,
-      )}
-    >
-      {emoji ?? initial}
+    <span aria-hidden className={cn("block shrink-0 select-none", SIZE_CLASS_NAMES[size])}>
+      <MonkeyFace monkey={bot.monkey} motion={motion} />
     </span>
   );
 }

@@ -86,8 +86,7 @@ it("creates a bot in a project and starts a thread as that bot", async () => {
   await using _app = await openApp();
   await page.getByRole("button", { name: "New bot" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("Nova");
-  await page.getByRole("button", { name: "Choose a face" }).click();
-  await page.getByRole("button", { name: "Owl" }).click();
+  await page.getByRole("button", { name: "Orangutan" }).click();
   await page.getByRole("textbox", { name: "Instructions" }).fill("Review with care.");
   await page.getByRole("combobox", { name: "Permissions" }).click();
   await page.getByRole("option", { name: "Supervised" }).click();
@@ -109,7 +108,7 @@ it("creates a bot in a project and starts a thread as that bot", async () => {
     projectId: PROJECT_ID,
     title: "Fix the login",
     runtimeMode: "approval-required",
-    group: { id: `bot-${bot.id}`, name: "Nova", icon: { kind: "emoji", emoji: "🦉" } },
+    group: { id: `bot-${bot.id}`, name: "Nova", icon: { kind: "emoji", emoji: "🦧" } },
   });
   const text = launches[0]!.initialMessage!.text;
   expect(text.startsWith("Fix the login\n\n<t3_bot")).toBe(true);
@@ -143,9 +142,7 @@ it("shows and saves the bot's memory, without overwriting what the bot just wrot
   await using _app = await openApp();
   useBotsStore.getState().createBot({
     name: "Nova",
-    color: "blue",
-    emoji: null,
-    disc: true,
+    monkey: "gorilla",
     instructions: "",
     modelSelection: null,
     runtimeMode: null,

@@ -242,9 +242,7 @@ it("marks a bot's threads and takes a bot dropped on a project", async () => {
   const bot: Bot = {
     id: "nova-1",
     name: "Nova",
-    color: "blue",
-    emoji: "🦊",
-    disc: true,
+    monkey: "gorilla",
     instructions: "",
     modelSelection: null,
     runtimeMode: null,
@@ -252,10 +250,7 @@ it("marks a bot's threads and takes a bot dropped on a project", async () => {
     projectKeys: [derivePhysicalProjectKey(web)],
   };
   useBotsStore.setState({
-    bots: [
-      bot,
-      { ...bot, id: "gardener", name: "Gardener", color: "green", emoji: "🐸", disc: false },
-    ],
+    bots: [bot, { ...bot, id: "gardener", name: "Gardener", monkey: "howler" }],
   });
   const own = { ...thread(web), group: botThreadGroup(bot) };
   vi.mocked(useQuietThreadShells).mockReturnValue([own, thread(api), thread(garden)]);

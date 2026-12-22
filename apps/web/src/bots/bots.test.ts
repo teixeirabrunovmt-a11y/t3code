@@ -2,8 +2,6 @@ import { ThreadGroup, type ModelSelection } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { botLabel } from "./BotBadge";
-import { unusedBotEmoji } from "./botFaces";
 import { botMemoryFileName, botMessageBlock, withoutBotBlock } from "./botMessage";
 import {
   botsForGroups,
@@ -15,15 +13,14 @@ import {
   slug,
   type Bot,
 } from "./botsStore";
+import { MONKEYS, nextMonkey } from "./monkeys";
 
 const isThreadGroup = Schema.is(ThreadGroup);
 
 const nova: Bot = {
   id: "nova-1a2b3c4d",
   name: "Nova",
-  color: "blue",
-  emoji: "🦊",
-  disc: false,
+  monkey: "mandrill",
   instructions: "Review with care.",
   modelSelection: null,
   runtimeMode: "auto",
@@ -73,26 +70,24 @@ describe("bot message block", () => {
 });
 
 describe("bot faces", () => {
-  it("keeps bots saved before faces existed", () => {
-    const { emoji: _emoji, disc: _disc, ...old } = nova;
-    expect(parseBots(JSON.stringify({ bots: [old] })).bots).toEqual([
-      { ...nova, emoji: null, disc: true },
-    ]);
+  it("gives bots saved with an emoji, or an unknown monkey, a monkey each", () => {
+    const { monkey: _monkey, ...old } = { ...nova, emoji: "🦊", color: "blue", disc: false };
+    const saved = [old, { ...nova, monkey: "gorilla" as const }, { ...old, monkey: "yeti" }];
+    const { bots } = parseBots(JSON.stringify({ bots: saved }));
+    expect(bots.map((bot) => bot.monkey)).toEqual(["lion-tamarin", "gorilla", "mandrill"]);
+    expect(bots[1]).toEqual(saved[1]);
   });
 
-  it("drops an emoji the server would refuse as a thread group icon", () => {
-    const raw = JSON.stringify({ bots: [{ ...nova, emoji: "x".repeat(33) }] });
-    expect(parseBots(raw).bots[0]!.emoji).toBeNull();
+  it("repeats a monkey only once all are taken", () => {
+    const all = MONKEYS.map((monkey) => monkey.id);
+    expect(nextMonkey(all.slice(0, -1))).toBe(all.at(-1));
+    expect(nextMonkey([...all, all[0]!])).toBe(all[1]);
   });
 
-  it("offers each new bot a face no other bot has", () => {
-    const first = unusedBotEmoji([null]);
-    expect(unusedBotEmoji([first])).not.toBe(first);
-  });
-
-  it("does not repeat the face in the name beside it", () => {
-    expect(botLabel({ name: "🤖 Nova", emoji: null })).toBe("Nova");
-    expect(botLabel({ name: "🤖 Nova", emoji: "🦊" })).toBe("🤖 Nova");
+  it("gives every monkey's thread group an icon the server accepts", () => {
+    for (const { id } of MONKEYS) {
+      expect(isThreadGroup(botThreadGroup({ ...nova, monkey: id }))).toBe(true);
+    }
   });
 });
 
