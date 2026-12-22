@@ -22,6 +22,7 @@ import { groupsInSpace, useSpacesStore } from "../spaces/spacesStore";
 import { ProjectSelect } from "../tasks/ProjectSelect";
 import { taskSections } from "../tasks/tasksStore";
 import { formatRelativeTimeLabel } from "../timestampFormat";
+import { AddNoteToChat } from "./AddNoteToChat";
 import { MAX_NOTE_LENGTH, noteSummary, useNotesStore, type Note } from "./notesStore";
 
 const NEW_NOTE = "new";
@@ -101,7 +102,7 @@ function NoteEditor({
         >
           <ArrowLeftIcon aria-hidden />
         </Button>
-        <div className="w-44 shrink-0">
+        <div className="w-36 shrink-0 md:w-44">
           <ProjectSelect
             label={gt`Project of the note`}
             groups={groups}
@@ -116,6 +117,7 @@ function NoteEditor({
             <ThreadContextChip record={{ ...note.thread, title: gt`Thread` }} />
           ) : null}
         </span>
+        {note ? <AddNoteToChat note={note} groups={groups} /> : null}
         {note ? (
           <SharedTooltipTrigger
             render={

@@ -48,8 +48,8 @@ export interface TaskActions {
   readonly edit: (task: Task) => void;
 }
 
-/** Open threads the task can join, the latest first: its project's, or any without a project. */
-function ThreadItems({
+/** Open threads of these projects, the latest first. */
+export function ThreadItems({
   groups,
   onPick,
 }: {

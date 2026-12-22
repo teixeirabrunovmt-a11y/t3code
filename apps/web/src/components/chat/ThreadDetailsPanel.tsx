@@ -326,6 +326,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               <ThreadNote
                 thread={activeThreadRef}
                 projectKey={project ? derivePhysicalProjectKey(project) : null}
+                onAddedToChat={props.onComposerFocusRequest}
               />
             ) : null,
           servers:
