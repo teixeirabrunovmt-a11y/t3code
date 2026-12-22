@@ -3,12 +3,14 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type { ContextMenuSource } from "@t3tools/contracts";
 import { ChevronDownIcon, PinIcon, PlusIcon } from "lucide-react";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { memo, useState } from "react";
 
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
+import { FolderBots, useFolderBotCount, type StartBot } from "../../bots/BotsSection";
+import { BOT_DRAG_TYPE } from "../../bots/botsStore";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useUiStateStore } from "../../uiStateStore";
@@ -16,22 +18,9 @@ import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { FOLDER_DOT_CLASS_NAME, FOLDER_DOT_LABEL } from "./folderDot";
 
 const PROJECT_DRAG_TYPE = "application/x-t3-project-folder";
-
-const FOLDER_DOT_CLASS_NAME = {
-  attention: "bg-warning",
-  failed: "bg-error",
-  unread: "bg-success",
-  working: "bg-info",
-} as const;
-
-const FOLDER_DOT_LABEL = {
-  attention: msg({ context: "project folder status, read after its name" })`, needs you`,
-  failed: msg({ context: "project folder status, read after its name" })`, failed`,
-  unread: msg({ context: "project folder status, read after its name" })`, done`,
-  working: msg({ context: "project folder status, read after its name" })`, working`,
-} as const;
 
 function folderSection(group: SidebarProjectSnapshot) {
   return group.archived ? "archived" : group.pinned ? "pinned" : "open";
@@ -56,6 +45,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   onDropProject: (group: SidebarProjectSnapshot) => void;
   onToggle: (group: SidebarProjectSnapshot) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
+  onDropBot: (group: SidebarProjectSnapshot, botId: string) => void;
+  onStartBot: StartBot;
   onContextMenu: (
     group: SidebarProjectSnapshot,
     position: { x: number; y: number },
@@ -66,6 +57,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const m = useMessages();
   const { group, collapsed, hiddenThreads } = props;
   const [dragOver, setDragOver] = useState(false);
+  const [botOver, setBotOver] = useState(false);
+  const botCount = useFolderBotCount(group);
   const [cutOffName, setCutOffName] = useState<string | null>(null);
   const canDrop =
     props.onDragProject &&
@@ -93,6 +86,26 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   return (
     <li
       data-testid="sidebar-project-folder"
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes(BOT_DRAG_TYPE)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        setBotOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (
+          event.relatedTarget instanceof Node &&
+          event.currentTarget.contains(event.relatedTarget)
+        )
+          return;
+        setBotOver(false);
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.types.includes(BOT_DRAG_TYPE)) return;
+        event.preventDefault();
+        setBotOver(false);
+        props.onDropBot(group, event.dataTransfer.getData(BOT_DRAG_TYPE));
+      }}
       className="group/project-folder relative mt-2 list-none first:mt-0"
     >
       <button
@@ -127,7 +140,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           setDragOver(false);
           props.onDropProject(group);
         }}
-        data-thread-move-over={dragOver ? "" : undefined}
+        data-thread-move-over={dragOver || botOver ? "" : undefined}
         onClick={() => props.onToggle(group)}
         onContextMenu={(event) => {
           event.preventDefault();
@@ -175,11 +188,17 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
           </span>
         ) : null}
+        {/* Room for the bots, which are buttons of their own and sit over this one. */}
+        {Array.from({ length: botCount }, (_, index) => (
+          <span key={index} className="-ml-1.5 w-5 shrink-0" />
+        ))}
         {/* Widens to the new-thread button while it shows; empty, it also gives back its flex gap. */}
         <span
           className={cn(
             "flex min-w-0 shrink-0 justify-end group-hover/project-folder:min-w-4 group-has-[[data-sidebar-action-for]:focus]/project-folder:min-w-4 pointer-coarse:min-w-4",
+            botCount > 0 && "min-w-5",
             !hasCount &&
+              botCount === 0 &&
               "-ml-2.5 group-hover/project-folder:ml-0 group-has-[[data-sidebar-action-for]:focus]/project-folder:ml-0 pointer-coarse:ml-0",
           )}
         >
@@ -197,6 +216,11 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           )}
         />
       </button>
+      {botCount > 0 ? (
+        <span className="absolute inset-y-0 right-16 flex items-center gap-1">
+          <FolderBots group={group} onStart={props.onStartBot} />
+        </span>
+      ) : null}
       {/* Sits over the count, which hides on hover or focus, and left of the chevron. */}
       <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
         <SharedTooltipTrigger

@@ -70,6 +70,8 @@ import type { ReviewCommentContext } from "~/reviewCommentContext";
 import type { MessageResolver } from "~/i18n/messages";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { changeRequestTermKind } from "~/components/pullRequest/changeRequestTerm";
+import { taskContextRecords } from "../tasks/taskReference";
+import { useTasksStore } from "../tasks/tasksStore";
 
 const PREVIEW_LABEL_MAX_CHARS = 48;
 const RESPONSE_LABEL_MAX_CHARS = 64;
@@ -627,6 +629,8 @@ export function attachmentContextRecord(
 }
 
 export function buildMessageContext(input: {
+  /** The prompt, whose task references bring their tasks along. */
+  text?: string;
   terminalContexts: ReadonlyArray<TerminalContextDraft>;
   reviewComments: ReadonlyArray<ReviewCommentContext>;
   previewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
@@ -652,6 +656,7 @@ export function buildMessageContext(input: {
       }),
     ),
     ...(input.attachments ?? []).map(attachmentContextRecord),
+    ...taskContextRecords(input.text ?? "", useTasksStore.getState().tasks),
   ];
   return records.length === 0 ? undefined : { version: 1, records };
 }

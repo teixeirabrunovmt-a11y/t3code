@@ -21,6 +21,7 @@ import {
   MessagesSquareIcon,
   PackageIcon,
   SettingsIcon,
+  SquareCheckBigIcon,
   UserRoundIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -83,6 +84,14 @@ export type ComposerCommandItem =
       id: string;
       type: "thread";
       thread: ScopedThreadRef;
+      label: string;
+      description: string;
+    }
+  | {
+      id: string;
+      type: "task";
+      /** The chip's text form. */
+      reference: string;
       label: string;
       description: string;
     }
@@ -351,6 +360,9 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       {props.item.type === "thread" ? (
         <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
       ) : null}
+      {props.item.type === "task" ? (
+        <SquareCheckBigIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
+      ) : null}
       {props.item.type === "environment" ? (
         <EnvironmentMachineIcon
           kind={props.item.machine}
@@ -421,6 +433,7 @@ const LISTBOX_LABEL_BY_TRIGGER: Record<ComposerTriggerKind, string> = {
   "pull-request": msg("Pull requests"),
   "slash-command": msg("Commands"),
   skill: msg("Skills"),
+  task: msg("Tasks"),
 };
 
 const SKILL_SOURCE_ICON_BY_KIND: Record<ProviderSkillSourceKind, LucideIcon> = {

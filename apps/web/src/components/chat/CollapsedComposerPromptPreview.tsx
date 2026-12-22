@@ -29,6 +29,8 @@ import { ContextChipShell } from "../contextChipParts";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { SavedSecretChip } from "./SavedSecretChip";
 import { SkillChipIcon } from "./SkillInlineText";
+import { TaskContextChip } from "../../tasks/TaskChip";
+import { TASK_CONTEXT_KIND } from "../../tasks/taskReference";
 
 type Theme = "light" | "dark";
 
@@ -106,6 +108,11 @@ function renderSegments(
           />
         );
       case "context-reference": {
+        if (segment.kind === TASK_CONTEXT_KIND) {
+          return (
+            <TaskContextChip key={key} contextId={segment.contextId} label={segment.label} inert />
+          );
+        }
         const entry = resolvedContextRecord(props.contextRecords, segment.kind, segment.contextId);
         return entry ? (
           <ContextChipShell

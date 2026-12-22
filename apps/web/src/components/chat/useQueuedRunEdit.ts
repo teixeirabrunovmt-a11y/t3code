@@ -88,6 +88,7 @@ import {
 } from "./queuedMessageEdit";
 import type { EditQueuedRunRequest } from "./QueuedRunsControl";
 import type { QueuedMessageStashMove } from "./useComposerStash";
+import { TASK_CONTEXT_KIND } from "../../tasks/taskReference";
 
 interface EditingQueuedRun {
   readonly threadId: ThreadId;
@@ -180,11 +181,14 @@ async function submitQueuedRunEdit(input: {
     const keptRecords = (editing.context?.records ?? []).filter(
       (record) =>
         !isDraftOwnedRecord(record) &&
+        // A task chip still in the text brings its record back below.
+        record.kind !== TASK_CONTEXT_KIND &&
         (!("attachmentId" in record) ||
           editing.existingAttachments.some((attachment) => attachment.id === record.attachmentId)),
     );
     const newRecords =
       buildMessageContext({
+        text: editText,
         terminalContexts: content.terminalContexts.filter(
           (context) => context.text.trim().length > 0,
         ),

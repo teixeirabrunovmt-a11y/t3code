@@ -113,6 +113,8 @@ import {
   userMessageFileLabel,
 } from "./TimelineUserMessageRow.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { SentTaskChip } from "../../tasks/TaskChip";
+import { TASK_CONTEXT_KIND } from "../../tasks/taskReference";
 
 // Drawn inside the media so dark screenshots keep an edge on the dark background.
 const MEDIA_EDGE_CLASS_NAME =
@@ -900,6 +902,9 @@ function UserTimelineRow({
     event.clipboardData.setData(COMPOSER_CONTEXT_CLIPBOARD_MIME, fragment);
   };
   const renderContextReference = (reference: ChatMarkdownContextReference) => {
+    if (reference.kind === TASK_CONTEXT_KIND) {
+      return <SentTaskChip contextId={reference.contextId} label={reference.label} />;
+    }
     const record = asKnownContextRecord(resolvedContext.recordsById.get(reference.contextId));
     if (record?.kind === "file" && userAudio.some((file) => file.id === record.attachmentId))
       return null;

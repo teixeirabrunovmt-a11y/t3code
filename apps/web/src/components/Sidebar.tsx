@@ -130,6 +130,24 @@ import {
   type SidebarProjectSnapshot,
 } from "../sidebarProjectGrouping";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
+import { BotsSection } from "../bots/BotsSection";
+import { isBotInGroup, setBotInGroup, useBotsStore, type Bot } from "../bots/botsStore";
+import { openBotThread } from "../bots/openBotThread";
+import { InboxButton } from "../spaces/InboxButton";
+import { useInbox } from "../spaces/inbox";
+import { SpacesBar } from "../spaces/SpacesBar";
+import { addTaskToThreadDraft } from "../tasks/sendTask";
+import { threadTaskDropHandlers } from "../tasks/taskDrop";
+import { TasksButton } from "../tasks/TasksButton";
+import {
+  groupsInSpace,
+  isGroupInSpace,
+  resolveSpaceForProject,
+  scopedKeysOfGroups,
+  selectActiveSpace,
+  toggleGroupInSpace,
+  useSpacesStore,
+} from "../spaces/spacesStore";
 import {
   getThreadKeysToDeselectAfterDelete,
   useThreadSelectionStore,
@@ -243,6 +261,7 @@ import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sid
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
+  completeSidebarRouteReveal,
   resolveSidebarRouteReveal,
   type SidebarRouteReveal,
   useActiveRowReveal,
@@ -406,6 +425,8 @@ function SidebarSortableContext({
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
+const EMPTY_PROJECT_SCOPE: readonly string[] = [];
+const NO_PROJECT_KEYS: ReadonlySet<string> = new Set();
 
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
@@ -523,6 +544,8 @@ function routeThreadOnly(
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
   readonly projectScopeKey: string | null;
+  /** The Inbox is one flat list: no Working shelf, and no Settled shelf to count or page. */
+  readonly inboxOpen: boolean;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
@@ -538,6 +561,7 @@ function useSidebarThreads(input: {
 }) {
   const {
     projectScopeKey,
+    inboxOpen,
     scopedProjectKeys,
     serverConfigs,
     connectedEnvironmentIds,
@@ -552,7 +576,7 @@ function useSidebarThreads(input: {
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
   const workingShelfEnabled =
-    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
+    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null && !inboxOpen;
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
@@ -598,7 +622,7 @@ function useSidebarThreads(input: {
     connectedEnvironmentIds,
     optimisticDrop,
     workingShelfEnabled,
-    sortActiveBySend: folderGroups !== null,
+    sortActiveBySend: folderGroups !== null || inboxOpen,
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
@@ -607,7 +631,7 @@ function useSidebarThreads(input: {
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
-      environmentIds: [...serverConfigs.keys()],
+      environmentIds: inboxOpen ? [] : [...serverConfigs.keys()],
       scopedProjectKeys,
     }),
     expanded: settledShelfExpanded,
@@ -1130,6 +1154,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const environmentMachineById = useEnvironmentMachines();
   const projectGroupsRef = useRef(projectGroups);
+  const inboxOpen = useSpacesStore((state) => state.inboxOpen);
+  const setInboxOpen = useSpacesStore((state) => state.setInboxOpen);
   const persistedProjectScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
   const setPersistedProjectScopeKeys = useUiStateStore((store) => store.setSidebarProjectScopeKeys);
   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
@@ -1213,20 +1239,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // The viewport outlives the scope and does not anchor, so a new list starts at the top.
   const setProjectScopeKeys = useStableCallback((keys: readonly string[]) => {
     clearSelection();
+    setInboxOpen(false);
     setPersistedProjectScopeKeys(keys);
     scrollSidebarToTop(sidebarContentRef.current);
   });
   // A scope whose project is gone reads as all projects once every snapshot has
   // loaded. The stored keys are left alone, so the scope returns with its project.
   // An archived project's scope reads as all projects, matching the menu.
-  const scopeGroups = pickableProjectGroups(projectGroups);
+  const spaces = useSpacesStore((state) => state.spaces);
+  const chosenSpace = useSpacesStore(selectActiveSpace);
+  const chosenSpaceGroups = groupsInSpace(projectGroups, chosenSpace);
   const {
     projectScopeKeys: chosenProjectScopeKeys,
     projectGroups: chosenProjectGroups,
     scopedProjectKeys: chosenScopeProjectKeys,
   } = resolveSidebarProjectScope({
-    groups: projectGroups,
-    keys: persistedProjectScopeKeys,
+    groups: chosenSpaceGroups,
+    keys: inboxOpen ? EMPTY_PROJECT_SCOPE : persistedProjectScopeKeys,
     settings: projectGroupingSettings,
     canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
   });
@@ -1239,7 +1268,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? allThreads
       : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
-  const listedThreads =
+  const promotedThreads =
     promotingDraftThreadKeys.length === 0
       ? threads
       : threads.map((thread) =>
@@ -1251,6 +1280,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeThreadRef === null
       ? null
       : scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads));
+  const inbox = useInbox({
+    active: inboxOpen,
+    threads,
+    delegatedUnderParent,
+    routeThreadKey: routeRowThreadKey,
+  });
+  // Search still covers every thread.
+  const showInbox = inboxOpen && showThreadList;
+  const listedThreads = showInbox
+    ? promotedThreads.filter((thread) => inbox.keys.has(threadShellKey(thread)))
+    : promotedThreads;
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
   const routeKeyInPlace = routeDraftThread?.promotedTo != null;
@@ -1274,7 +1314,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeKey: routeRevealKey,
     routeKeyInPlace,
     isSearching: !showThreadList,
-    scopedProjectKeys: chosenScopeProjectKeys,
+    // Until every project has loaded, a space can miss the open thread's project; leaving the
+    // space then would forget the user's choice on each launch.
+    scopedProjectKeys:
+      chosenScopeProjectKeys ??
+      (chosenSpace !== null && allProjectSnapshotsReady && allProjectConfigsReady
+        ? scopedKeysOfGroups(chosenSpaceGroups)
+        : null),
     delegatedUnderParent,
     // An unsent draft's key names no thread, so it never scans the list.
     findThread: (key) =>
@@ -1282,8 +1328,39 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? threads.find((candidate) => threadShellKey(candidate) === key)
         : undefined,
   });
+  // Opening a thread from another space moves the sidebar to a space that lists it.
+  const revealedThread = revealWidensScope
+    ? threads.find((candidate) => threadShellKey(candidate) === routeRowThreadKey)
+    : undefined;
+  const activeSpace =
+    revealedThread === undefined
+      ? chosenSpace
+      : resolveSpaceForProject({
+          spaces,
+          activeSpace: chosenSpace,
+          groups: projectGroups,
+          projectKey: `${revealedThread.environmentId}:${revealedThread.projectId}`,
+        });
+  const activeSpaceId = activeSpace?.id ?? null;
+  const spaceGroups = groupsInSpace(projectGroups, activeSpace);
+  const scopeGroups = pickableProjectGroups(spaceGroups);
   const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
-  const projectScopeKey = JSON.stringify([projectScopeKeys, excludedIds]);
+  const projectScopeKey = JSON.stringify([projectScopeKeys, excludedIds, activeSpaceId, showInbox]);
+  const selectSpace = useStableCallback((id: string | null) => {
+    // A reveal still waiting for its row would switch straight back.
+    completeSidebarRouteReveal(routeReveal);
+    setSearchHighlightKey(null);
+    setProjectScopeKeys([]);
+    useSpacesStore.getState().setActiveSpace(id);
+  });
+  const toggleInbox = useStableCallback(() => {
+    completeSidebarRouteReveal(routeReveal);
+    clearSelection();
+    setThreadSearchQuery("");
+    setSearchHighlightKey(null);
+    scrollSidebarToTop(sidebarContentRef.current);
+    setInboxOpen(!inboxOpen);
+  });
   const changeEnvironmentFilter = useStableCallback((next: ReadonlySet<EnvironmentId>) => {
     const keys = filterSidebarProjectScopeKeysByEnvironment({
       groups: projectGroups,
@@ -1323,7 +1400,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (!revealWidensScope) return;
     clearSelection();
     setPersistedProjectScopeKeys([]);
-  }, [clearSelection, revealWidensScope, setPersistedProjectScopeKeys]);
+    useSpacesStore.getState().setActiveSpace(activeSpaceId);
+  }, [activeSpaceId, clearSelection, revealWidensScope, setPersistedProjectScopeKeys]);
   const revealActiveRow = useActiveRowReveal(routeReveal, routeRevealKey, routeKeyInPlace);
   const [departingThreadKey, setDepartingThreadKey] = useState<string | null>(null);
   if (departingThreadKey !== null && departingThreadKey !== routeThreadKey) {
@@ -1335,8 +1413,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
-  const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  // With no project picked, an active space scopes the list to all of its projects.
+  const scopedProjectRefs = (
+    scopedProjectGroups.length === 0 && activeSpace !== null ? spaceGroups : scopedProjectGroups
+  ).flatMap((project) => project.memberProjectRefs);
+  const scopedProjectKeys =
+    (revealWidensScope ? null : chosenScopeProjectKeys) ??
+    (activeSpace === null ? null : scopedKeysOfGroups(spaceGroups));
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
@@ -1347,7 +1430,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )
       : undefined;
   const threadSearch = useThreadSearch(connectedEnvironmentIds, threadSearchQuery, {
-    ...(scopedProjectGroups.length === 0
+    ...(scopedProjectRefs.length === 0
       ? {}
       : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
     ...(searchEnvironmentLabels === undefined
@@ -1392,8 +1475,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     setDraggedProjectKey(null);
   });
-  const startThreadInProjectFolder = useStableCallback((group: SidebarProjectSnapshot) => {
-    if (isMobile) setOpenMobile(false);
+  const folderTargetProject = (group: SidebarProjectSnapshot) => {
     const [entry] = buildSidebarProjectPickerEntries({
       groups: [group],
       preferredProjectRef: resolveThreadActionProjectRef({
@@ -1401,8 +1483,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         activeThread: newThreadContext.activeThread ?? undefined,
       }),
     });
-    const target = entry?.targetProject ?? group;
+    return entry?.targetProject ?? group;
+  };
+  const startThreadInProjectFolder = useStableCallback((group: SidebarProjectSnapshot) => {
+    if (isMobile) setOpenMobile(false);
+    const target = folderTargetProject(group);
     void handleNewThread(scopeProjectRef(target.environmentId, target.id));
+  });
+  const startBotThread = useStableCallback((bot: Bot, group: SidebarProjectSnapshot) => {
+    if (isMobile) setOpenMobile(false);
+    void openBotThread(handleNewThread, bot, folderTargetProject(group));
+  });
+  const dropBotOnProject = useStableCallback((group: SidebarProjectSnapshot, botId: string) => {
+    const { bots, updateBot } = useBotsStore.getState();
+    const bot = bots.find((candidate) => candidate.id === botId);
+    if (bot) updateBot(setBotInGroup(bot, group, true));
   });
   const handleProjectFolderContextMenu = useStableCallback(
     (
@@ -1412,6 +1507,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) => {
       const api = readLocalApi();
       if (!api) return;
+      const { bots, setEditor: setBotEditor, updateBot } = useBotsStore.getState();
       void (async () => {
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
@@ -1425,6 +1521,30 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       : { id: "pin", label: gt`Pin project`, icon: "pin" },
                   ]
                 : []),
+              {
+                id: "spaces",
+                label: gt`Spaces`,
+                children: [
+                  ...spaces.map((space) => ({
+                    id: `space:${space.id}` as const,
+                    label: space.name,
+                    checked: isGroupInSpace(group, space),
+                  })),
+                  { id: "new-space", label: gt`New space`, separatorBefore: spaces.length > 0 },
+                ],
+              },
+              {
+                id: "bots",
+                label: gt`Bots`,
+                children: [
+                  ...bots.map((bot) => ({
+                    id: `bot:${bot.id}` as const,
+                    label: bot.name,
+                    checked: isBotInGroup(bot, group),
+                  })),
+                  { id: "new-bot", label: gt`New bot`, separatorBefore: bots.length > 0 },
+                ],
+              },
               { id: "project-settings", label: gt`Project settings`, icon: "settings" },
             ],
             position,
@@ -1446,7 +1566,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "project-settings":
             openProjectSettings(group);
             return;
+          case "new-bot":
+            setBotEditor({
+              kind: "create",
+              projectKeys: group.memberProjects.map((member) => member.physicalProjectKey),
+            });
+            return;
+          case "new-space":
+            useSpacesStore.getState().setEditor({
+              kind: "create",
+              projectKeys: group.memberProjects.map((member) => member.physicalProjectKey),
+            });
+            return;
         }
+        const bot = bots.find((candidate) => clicked.value === `bot:${candidate.id}`);
+        if (bot) updateBot(setBotInGroup(bot, group, !isBotInGroup(bot, group)));
+        const space = spaces.find((candidate) => clicked.value === `space:${candidate.id}`);
+        if (space) useSpacesStore.getState().updateSpace(toggleGroupInSpace(space, group));
       })();
     },
   );
@@ -1490,6 +1626,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     activeKeys,
   } = useSidebarThreads({
     projectScopeKey,
+    inboxOpen: showInbox,
     scopedProjectKeys,
     serverConfigs,
     connectedEnvironmentIds,
@@ -1498,14 +1635,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
-    folderGroups: boringSidebarEnabled
-      ? scopedProjectGroups.length === 0
-        ? // An archived project keeps a folder for its active threads, below the rest.
-          [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
-        : scopedProjectGroups
-      : null,
+    folderGroups:
+      boringSidebarEnabled && !showInbox
+        ? scopedProjectGroups.length === 0
+          ? // An archived project keeps a folder for its active threads, below the rest.
+            [...scopeGroups, ...spaceGroups.filter((project) => project.archived)]
+          : scopedProjectGroups
+        : null,
     keepEmptyFolders: (group) =>
-      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+      scopedProjectGroups.length > 0 || ((group.pinned || activeSpace !== null) && !group.archived),
   });
 
   const setThreadGroups = useSetThreadGroups();
@@ -1638,7 +1776,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const snoozedThreadKeysRef = useRef(snoozedThreadKeys);
 
   const { draftIds, routeDraftComposer } = useSidebarDrafts(
-    scopedProjectKeys,
+    showInbox ? NO_PROJECT_KEYS : scopedProjectKeys,
     routeDraftIdForRows,
     draftTerminalLabels,
     excludedEnvironmentIds,
@@ -2036,6 +2174,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     };
   };
 
+  const taskDropHandlers = threadTaskDropHandlers((task, thread) => {
+    addTaskToThreadDraft(task, thread);
+    void router.navigate({
+      to: "/$environmentId/$threadId",
+      params: buildThreadRouteParams(thread),
+    });
+  });
   const attachTreeRef = (node: HTMLUListElement) => {
     const detachMotion = attachListMotionRef(node);
     const detachTree = attachSidebarTree(node);
@@ -2459,14 +2604,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showEmptyState = useComposerDraftStore(
     (store) =>
       canShowEmptyState &&
-      !Object.entries(store.draftThreadsByThreadKey).some(
-        ([draftKey, session]) =>
-          session.promotedTo == null &&
-          (scopedProjectKeys === null ||
-            scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
-          (draftTerminalLabel(session, draftTerminalLabels) !== null ||
-            composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
-      ),
+      (showInbox ||
+        !Object.entries(store.draftThreadsByThreadKey).some(
+          ([draftKey, session]) =>
+            session.promotedTo == null &&
+            (scopedProjectKeys === null ||
+              scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
+            (draftTerminalLabel(session, draftTerminalLabels) !== null ||
+              composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
+        )),
   );
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     const rowsOf = (
@@ -2527,6 +2673,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       items.push({ kind: "marker", marker: "snoozed-header" });
       items.push(...rowsOf(visibleSnoozedThreads, "snoozed"));
     }
+    if (showInbox) return items;
     items.push({ kind: "marker", marker: "settled-header" });
     const settledRows = rowsOf(renderedSettledThreads, "settled");
     items.push({ kind: "marker", marker: "settled-placeholder" });
@@ -3686,9 +3833,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     : null;
 
   const viewed = newThreadContext.activeThread ?? newThreadContext.activeDraftThread;
-  const hasEnvironmentFilter = excludedEnvironmentIds.size > 0;
+  // An environment filter or a space: New must not start a thread outside the listed projects.
+  const hasGroupFilter = excludedEnvironmentIds.size > 0 || activeSpace !== null;
   const canReuseCurrentProject = shouldCreateNewThreadInCurrentProject(
-    hasEnvironmentFilter,
+    hasGroupFilter,
     scopeGroups.length,
     projectGroups.length,
   );
@@ -3696,7 +3844,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const scopedProjectRef = resolveScopedNewThreadProjectRef({
       shiftKey: event?.shiftKey ?? false,
       scopedProjectGroups:
-        hasEnvironmentFilter && scopeGroups.length === 1
+        hasGroupFilter && scopeGroups.length === 1
           ? scopeGroups
           : boringSidebarEnabled
             ? []
@@ -3793,6 +3941,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchResultCount={searchResultKeys.length}
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
+            />
+            <InboxButton active={inboxOpen} count={inbox.count} onToggle={toggleInbox} />
+            <TasksButton
+              groups={projectGroups}
+              spaceGroups={spaceGroups}
+              activeSpaceId={activeSpaceId}
+            />
+            <BotsSection
+              groups={scopeGroups}
+              allGroups={projectGroups}
+              threads={threads}
+              delegatedUnderParent={delegatedUnderParent}
+              onStart={startBotThread}
             />
           </SidebarGroup>
         }
@@ -3975,6 +4136,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     <T>Add project</T>
                   </button>
                 </>
+              ) : showInbox ? (
+                <T>Nothing needs you right now</T>
+              ) : activeSpace !== null && spaceGroups.length === 0 ? (
+                <>
+                  <span>{gt`No projects in ${{ space: activeSpace.name }} yet`}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      useSpacesStore.getState().setEditor({ kind: "edit", spaceId: activeSpace.id })
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                  >
+                    <T>Choose projects</T>
+                  </button>
+                </>
               ) : scopedProjectGroups.length > 0 ? (
                 <>
                   <span>
@@ -4021,11 +4197,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               >
                 <ul
                   ref={attachTreeRef}
+                  {...taskDropHandlers}
                   // Presentation flattens VoiceOver's list interaction boundary while preserving descendant
                   // controls.
                   role="presentation"
                   className={cn(
-                    "relative flex flex-col gap-px",
+                    "relative flex flex-col gap-px **:data-task-over:rounded-(--control-radius) **:data-task-over:bg-sidebar-row-hover",
                     sidebarListItems.length > 0 && "flex-1",
                     actionSweep !== null && "**:pointer-events-none",
                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
@@ -4076,6 +4253,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           sortableDisabled={
                             renamingThreadKey === threadKey ||
                             !draggableThreadKeys.has(threadKey) ||
+                            // The Inbox lists part of the order, so a drop has no exact place.
+                            showInbox ||
                             optimisticDrop !== null
                           }
                           thread={thread}
@@ -4301,6 +4480,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               onDropProject={dropProject}
                               onToggle={toggleProjectFolder}
                               onNewThread={startThreadInProjectFolder}
+                              onDropBot={dropBotOnProject}
+                              onStartBot={startBotThread}
                               onContextMenu={handleProjectFolderContextMenu}
                             />,
                           );
@@ -4496,6 +4677,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
+      <SpacesBar
+        groups={projectGroups}
+        threads={threads}
+        delegatedUnderParent={delegatedUnderParent}
+        onSelectSpace={selectSpace}
+      />
       <SidebarChromeFooter isElectron={isElectron} />
     </SidebarFolderDrop>
   );

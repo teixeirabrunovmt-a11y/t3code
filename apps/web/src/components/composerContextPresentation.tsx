@@ -104,6 +104,8 @@ export {
   ComposerContextActionsContext,
   type ComposerContextActions,
 } from "./composerContextActions";
+import { TaskContextChip } from "../tasks/TaskChip";
+import { TASK_CONTEXT_KIND } from "../tasks/taskReference";
 
 export type ComposerDraftContextRecords = ReadonlyMap<string, ComposerDraftContextRecord>;
 
@@ -713,6 +715,9 @@ export function ComposerContextReferenceChip(props: {
   label: string;
 }): ReactElement {
   const records = use(ComposerContextRecordsContext);
+  if (props.kind === TASK_CONTEXT_KIND) {
+    return <TaskContextChip contextId={props.contextId} label={props.label} />;
+  }
   return composerContextPresentationRegistry.render(props.kind, records.get(props.contextId), {
     label: props.label,
     onRemove: props.onRemove,

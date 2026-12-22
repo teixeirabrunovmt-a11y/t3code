@@ -11,23 +11,38 @@ import {
   serializeAssistantCitation,
   withAssistantCitationComment,
 } from "@t3tools/shared/assistantCitations";
-import { detectComposerTrigger, type ComposerTrigger } from "@t3tools/shared/composerTrigger";
+import {
+  detectComposerTrigger as detectSharedComposerTrigger,
+  type ComposerTrigger as SharedComposerTrigger,
+} from "@t3tools/shared/composerTrigger";
 import {
   splitPromptIntoComposerSegments,
   type ComposerPromptSegment,
 } from "@t3tools/client-runtime/composer-editor/mentions";
 
+import { detectTaskTrigger } from "./tasks/taskReference";
 import {
   resolveShortcutCommand,
   type ShortcutEventLike,
   type ShortcutMatchContext,
 } from "./keybindings";
 
-export {
-  detectComposerTrigger,
-  type ComposerTrigger,
-  type ComposerTriggerKind,
-} from "@t3tools/shared/composerTrigger";
+/** `!task` exists only in this client, so the shared triggers do not know it. */
+export type ComposerTriggerKind = SharedComposerTrigger["kind"] | "task";
+export type ComposerTrigger = Omit<SharedComposerTrigger, "kind"> & {
+  kind: ComposerTriggerKind;
+};
+
+export function detectComposerTrigger(
+  text: string,
+  cursor: number,
+  isWhitespaceChar?: (char: string) => boolean,
+): ComposerTrigger | null {
+  return (
+    detectSharedComposerTrigger(text, cursor, isWhitespaceChar) ?? detectTaskTrigger(text, cursor)
+  );
+}
+
 export type ComposerSlashCommand = "model" | "side" | "btw" | "clear" | "fork";
 export type ComposerSubmissionIntent = "foreground" | "background" | "next" | "alternate";
 

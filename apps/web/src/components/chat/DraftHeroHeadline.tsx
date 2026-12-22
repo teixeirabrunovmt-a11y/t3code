@@ -18,6 +18,8 @@ import { useRef, useState } from "react";
 import { openCommandPalette } from "~/commandPaletteBus";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { primaryServerKeybindingsAtom } from "~/state/server";
+import { BotBadge, botLabel } from "../../bots/BotBadge";
+import { findBotForThreadGroup, useBotsStore } from "../../bots/botsStore";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { moveDraftToProject } from "~/lib/moveDraftToProject";
@@ -90,9 +92,11 @@ export function DraftHeroHeadline({
   const isTriageDraftPrompt = useComposerDraftStore((store) =>
     draftId ? isTriagePrompt(store.getComposerDraft(draftId)?.prompt ?? "") : false,
   );
-  const groupName = useComposerDraftStore((store) =>
-    draftId ? (store.getDraftSession(draftId)?.group?.name ?? null) : null,
+  const group = useComposerDraftStore((store) =>
+    draftId ? store.getDraftSession(draftId)?.group : undefined,
   );
+  const groupName = group?.name ?? null;
+  const bot = useBotsStore((store) => findBotForThreadGroup(store.bots, group));
   // A machine with Thread groups off starts the thread ungrouped, so the draft names no group.
   const sendsToGroup =
     environments.find((entry) => entry.environmentId === activeProjectRef?.environmentId)
@@ -272,7 +276,12 @@ export function DraftHeroHeadline({
           {isScratchDraft ? projectSelector : orStartWithoutProject}
         </p>
       )}
-      {groupName === null || !sendsToGroup ? null : (
+      {bot ? (
+        <p className="mt-2 flex max-w-full items-center justify-center gap-1.5 text-muted-foreground text-sm">
+          <BotBadge bot={bot} />
+          <span className="min-w-0 truncate">{gt`With ${{ bot: botLabel(bot) }}`}</span>
+        </p>
+      ) : groupName === null || !sendsToGroup ? null : (
         <p className="mt-2 flex max-w-full items-center justify-center gap-1.5 text-muted-foreground text-sm">
           <ListTreeIcon aria-hidden className="size-4 shrink-0" />
           <span className="min-w-0 truncate">{gt`In group ${{ name: groupName }}`}</span>

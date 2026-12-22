@@ -31,6 +31,7 @@ import {
   buildSidebarProjectSnapshots,
   resolveSidebarProjectScopeKeys,
 } from "../sidebarProjectGrouping";
+import { groupsInSpace, selectActiveSpace, useSpacesStore } from "../spaces/spacesStore";
 import { readProjects, readThreadShell } from "../state/entities";
 import { defaultProjectFallbackReadyAtom } from "../state/projects";
 import { environmentPresentations } from "../state/presentation";
@@ -158,7 +159,8 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         const { sidebarExcludedEnvironmentIds, sidebarProjectScopeKeys } =
           useUiStateStore.getState();
         const excludedEnvironmentIds = new Set(sidebarExcludedEnvironmentIds);
-        const groups = readProjectGroups(excludedEnvironmentIds);
+        const activeSpace = selectActiveSpace(useSpacesStore.getState());
+        const groups = groupsInSpace(readProjectGroups(excludedEnvironmentIds), activeSpace);
         const settings = getClientSettings();
         const scopeKeys = resolveSidebarProjectScopeKeys({
           groups,
@@ -167,11 +169,11 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         });
         const { activeThread, activeDraftThread } = readThreadContext();
         const visibleGroups = pickableProjectGroups(groups);
-        const hasEnvironmentFilter = excludedEnvironmentIds.size > 0;
+        const hasGroupFilter = excludedEnvironmentIds.size > 0 || activeSpace !== null;
         const scopedProjectRef = resolveScopedNewThreadProjectRef({
           shiftKey: false,
           scopedProjectGroups:
-            hasEnvironmentFilter && visibleGroups.length === 1
+            hasGroupFilter && visibleGroups.length === 1
               ? visibleGroups
               : settings.boringSidebarEnabled
                 ? []
@@ -185,7 +187,7 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         }
         if (
           !shouldCreateNewThreadInCurrentProject(
-            hasEnvironmentFilter,
+            hasGroupFilter,
             visibleGroups.length,
             groups.length,
           )

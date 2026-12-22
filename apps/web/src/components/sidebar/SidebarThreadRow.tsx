@@ -144,6 +144,7 @@ import {
   type SnoozePreset,
 } from "../Sidebar.snooze";
 import { useQuietThreadShell } from "../../state/entities";
+import { ThreadBotBadge } from "../../bots/BotBadge";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
@@ -1729,6 +1730,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "title":
         return (
           <>
+            <ThreadBotBadge group={thread.group} />
             {title}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
@@ -2001,6 +2003,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {outline ? projectFavicon : null}
             {draftIndicator}
+            <ThreadBotBadge group={thread.group} />
             {title}
             {outline ? (
               // The title keeps most of the line: a long machine name truncates first.

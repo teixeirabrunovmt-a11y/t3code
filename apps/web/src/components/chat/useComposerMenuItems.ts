@@ -8,6 +8,7 @@ import {
   matchComposerProjectItems,
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
+import { derivePhysicalProjectKey } from "@t3tools/client-runtime/state/project-grouping";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import type {
@@ -59,6 +60,8 @@ import {
   slashCommandItemsForPromptPosition,
 } from "./composerSlashCommandSearch";
 import { threadOpens } from "~/state/threadOpens";
+import { formatTaskReference, matchTasks } from "../../tasks/taskReference";
+import { useTasksStore } from "../../tasks/tasksStore";
 
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
@@ -71,13 +74,14 @@ const CLEAR_COMMAND_DESCRIPTION = msg("Start a fresh session; earlier messages s
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
 
-/** Builds the @, /, $ and # suggestion lists, running the searches each trigger needs. */
+/** Builds the @, /, $, # and ! suggestion lists, running the searches each trigger needs. */
 export function useComposerMenuItems({
   composerTrigger,
   environmentId,
   linkedEnvironments,
   gitCwd,
   activeThreadId,
+  activeProjectId,
   pullRequestProjectId,
   pullRequestRepository,
   threadPullRequests,
@@ -100,6 +104,7 @@ export function useComposerMenuItems({
   readonly linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
   readonly gitCwd: string | null;
   readonly activeThreadId: ThreadId | null;
+  readonly activeProjectId: ProjectId | null;
   readonly pullRequestProjectId: ProjectId | null;
   readonly pullRequestRepository: string | null;
   readonly threadPullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined;
@@ -140,6 +145,7 @@ export function useComposerMenuItems({
   const isPathTrigger = composerTriggerKind === "path";
   const environmentThreadShells = useVisibleThreadShells(isPathTrigger);
   const projects = useProjects();
+  const tasks = useTasksStore((state) => state.tasks);
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
   useThreadSearch(
@@ -383,6 +389,24 @@ export function useComposerMenuItems({
           (skill.scope ? gt`${{ scope: skill.scope }} skill` : gt`Run provider skill`),
       }));
     }
+    if (composerTrigger.kind === "task") {
+      const activeProject = projects.find(
+        (project) => project.environmentId === environmentId && project.id === activeProjectId,
+      );
+      return matchTasks(
+        tasks,
+        composerTrigger.query,
+        activeProject === undefined ? null : derivePhysicalProjectKey(activeProject),
+      ).map((task) => ({
+        id: `task:${task.id}`,
+        type: "task" as const,
+        reference: formatTaskReference(task),
+        label: task.title,
+        description:
+          projects.find((project) => derivePhysicalProjectKey(project) === task.projectKey)
+            ?.title ?? "",
+      }));
+    }
     if (
       composerTrigger.kind === "pull-request" &&
       pullRequestProjectId !== null &&
@@ -482,6 +506,11 @@ export function useComposerMenuItems({
       return composerTrigger?.query
         ? gt`No pull request matches ${{ query: composerTrigger.query }}.`
         : gt`No pull requests found in this repository.`;
+    }
+    if (composerTriggerKind === "task") {
+      return tasks.some((task) => task.status !== "done")
+        ? gt`No open task matches.`
+        : gt`No open tasks. Add them in Tasks, in the sidebar.`;
     }
     return composerTriggerKind === "path"
       ? gt`No matching files or folders.`

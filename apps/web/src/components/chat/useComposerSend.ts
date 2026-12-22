@@ -175,7 +175,9 @@ import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import type { SessionPhase } from "../../types";
 import type { DraftSessionState } from "../../composerDraftStore";
+import { botBlockForSend } from "../../bots/openBotThread";
 import { draftSendGroup } from "../../lib/draftThreadGroup";
+import { markReferencedTasksSent } from "../../tasks/sendTask";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import type { useLogicalProjectEnvironments } from "../../hooks/useLogicalProjectEnvironments";
 import type { useDraftEnvironmentRouting } from "./useDraftEnvironmentRouting";
@@ -770,6 +772,7 @@ export function useComposerSend(input: ComposerSendInput) {
             text: snapshot.messageText || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
             context: buildMessageContext({
               ...snapshot,
+              text: snapshot.messageText,
               attachments: snapshot.attachments.map((attachment, index) => ({
                 attachment,
                 attachmentId: attachmentIds[index]!,
@@ -1201,6 +1204,7 @@ export function useComposerSend(input: ComposerSendInput) {
     // rebinds them to the persisted id.
     const buildOutgoingMessageContext = (attachmentIds: ReadonlyArray<string>) =>
       buildMessageContext({
+        text: messageTextForSend,
         terminalContexts: composerTerminalContextsSnapshot,
         reviewComments: composerReviewCommentsSnapshot,
         previewAnnotations: composerPreviewAnnotationsSnapshot,
@@ -1217,13 +1221,23 @@ export function useComposerSend(input: ComposerSendInput) {
     );
     const messageIdForSend = newMessageId();
     const messageCreatedAt = new Date().toISOString();
-    const outgoingMessageText = formatOutgoingPrompt({
+    const shownMessageText = formatOutgoingPrompt({
       provider: ctxSelectedProvider,
       model: ctxSelectedModel,
       models: ctxSelectedProviderModels,
       effort: ctxSelectedPromptEffort,
       text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
     });
+    // Every message that starts from an empty context tells the agent which bot it is.
+    const botBlock =
+      isLocalDraftThread || activeMessageCount === 0 || freshArm !== undefined
+        ? botBlockForSend({
+            group: isLocalDraftThread ? draftThread?.group : activeThread.group,
+            environmentId,
+            project: activeProject,
+          })
+        : "";
+    const outgoingMessageText = `${shownMessageText}${botBlock}`;
     if (
       isCurrentRouteThread() &&
       composerRef.current?.validateProviderInput(outgoingMessageText) === false
@@ -1247,12 +1261,13 @@ export function useComposerSend(input: ComposerSendInput) {
         setThreadError(threadIdForSend, resolved.error);
         return;
       }
+      const target = { ...resolved, text: `${resolved.text}${botBlock}` };
       if (
         isCurrentRouteThread() &&
-        composerRef.current?.validateProviderInput(resolved.text) === false
+        composerRef.current?.validateProviderInput(target.text) === false
       )
         return;
-      multipleTargets.push(resolved);
+      multipleTargets.push(target);
     }
 
     const draftBeforePreparation = useComposerDraftStore
@@ -1549,7 +1564,7 @@ export function useComposerSend(input: ComposerSendInput) {
     const optimisticMessage: ChatMessage = {
       id: messageIdForSend,
       role: "user",
-      text: outgoingMessageText,
+      text: shownMessageText,
       ...(optimisticAttachments.length > 0 ? { attachments: optimisticAttachments } : {}),
       ...(outgoingMessageContext !== undefined ? { context: outgoingMessageContext } : {}),
       runId: null,
@@ -1773,6 +1788,7 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        markReferencedTasksSent(messageTextForSend, scopeThreadRef(environmentId, threadIdForSend));
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
             environmentId,
