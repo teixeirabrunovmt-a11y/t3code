@@ -26,17 +26,20 @@ export function ProjectSelect({
   label,
   groups,
   projectKey,
+  noneLabel,
   onChange,
 }: {
   id?: string;
   label?: string;
   groups: readonly SidebarProjectSnapshot[];
   projectKey: string | null;
+  /** What picking none means, when it is not "No project". */
+  noneLabel?: string;
   onChange: (projectKey: string | null) => void;
 }) {
   const gt = useGT();
   const selected = groups.find((group) => isTaskInGroup({ projectKey }, group));
-  const noProject = gt`No project`;
+  const noProject = noneLabel ?? gt`No project`;
   return (
     <Select
       value={selected?.projectKey ?? NO_PROJECT}

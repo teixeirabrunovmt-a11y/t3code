@@ -5,9 +5,15 @@ import { cn } from "~/lib/utils";
 function Switch({
   className,
   size = "default",
+  tone = "primary",
   mixed = false,
   ...props
-}: SwitchPrimitive.Root.Props & { size?: "default" | "sm"; mixed?: boolean }) {
+}: SwitchPrimitive.Root.Props & {
+  size?: "default" | "sm";
+  /** "quiet" suits a long list where most switches are on. */
+  tone?: "primary" | "quiet";
+  mixed?: boolean;
+}) {
   return (
     <SwitchPrimitive.Root
       className={cn(
@@ -15,6 +21,7 @@ function Switch({
         size === "sm"
           ? "[--thumb-size:--spacing(4)] sm:[--thumb-size:--spacing(3.5)]"
           : "[--thumb-size:--spacing(5)] sm:[--thumb-size:--spacing(4)]",
+        tone === "quiet" && "data-checked:bg-success/70",
         className,
       )}
       data-size={size}

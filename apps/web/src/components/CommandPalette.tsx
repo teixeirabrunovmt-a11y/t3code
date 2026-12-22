@@ -64,6 +64,7 @@ import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   AppWindowIcon,
   ArrowLeftIcon,
+  BlocksIcon,
   BotIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
@@ -1864,6 +1865,16 @@ function OpenCommandPaletteDialog(props: {
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "subagents");
+      },
+    });
+    actionItems.push({
+      kind: "action",
+      value: "action:open-catalog",
+      searchTerms: ["skills", "mcp", "servers", "tools", "catalog", "panel"],
+      title: gt`Show skills & MCPs`,
+      icon: <BlocksIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "catalog");
       },
     });
   }
