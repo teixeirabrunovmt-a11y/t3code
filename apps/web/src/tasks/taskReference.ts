@@ -6,6 +6,7 @@ import {
   toKindScopedComposerContextId,
 } from "@t3tools/shared/composerContextReferences";
 
+import { foldText } from "../lib/foldText";
 import type { Task } from "./tasksStore";
 
 /** Not a kind the server knows: it passes the record's payload to the agent as it is. */
@@ -84,14 +85,9 @@ export function matchTasks(
   query: string,
   projectKey: string | null,
 ): readonly Task[] {
-  const fold = (value: string) =>
-    value
-      .normalize("NFKD")
-      .replace(/\p{Mark}/gu, "")
-      .toLowerCase();
-  const wanted = fold(query);
+  const wanted = foldText(query);
   const matches = tasks.filter(
-    (task) => task.status !== "done" && fold(task.title).includes(wanted),
+    (task) => task.status !== "done" && foldText(task.title).includes(wanted),
   );
   const isOwn = (task: Task) => projectKey !== null && task.projectKey === projectKey;
   return [...matches.filter(isOwn), ...matches.filter((task) => !isOwn(task))].slice(

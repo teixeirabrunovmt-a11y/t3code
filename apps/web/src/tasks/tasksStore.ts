@@ -34,7 +34,7 @@ interface PersistedTasks {
 
 type GroupMembers = Pick<SidebarProjectSnapshot, "memberProjects">;
 
-function parseThread(value: unknown): ScopedThreadRef | null {
+export function parseThread(value: unknown): ScopedThreadRef | null {
   if (typeof value !== "object" || value === null) return null;
   const { environmentId, threadId } = value as Record<string, unknown>;
   if (typeof environmentId !== "string" || typeof threadId !== "string") return null;
@@ -81,20 +81,23 @@ export function isTaskInGroup(task: Pick<Task, "projectKey">, group: GroupMember
   return group.memberProjects.some((member) => member.physicalProjectKey === task.projectKey);
 }
 
-export interface TaskSection<TGroup> {
+/** What places a task or a note in a project or a space. */
+type Placed = Pick<Task, "projectKey" | "spaceId">;
+
+export interface TaskSection<TGroup, TItem extends Placed = Task> {
   /** `null` holds the tasks without a project, or whose project is no longer listed. */
   readonly group: TGroup | null;
-  readonly tasks: readonly Task[];
+  readonly tasks: readonly TItem[];
 }
 
 /** One section per project that has tasks, in the given order, then the tasks without one. */
-export function taskSections<TGroup extends GroupMembers>(input: {
-  readonly tasks: readonly Task[];
+export function taskSections<TGroup extends GroupMembers, TItem extends Placed>(input: {
+  readonly tasks: readonly TItem[];
   readonly groups: readonly TGroup[];
   /** The groups of the active space, or every group when no space is active. */
   readonly listedGroups: readonly TGroup[];
   readonly activeSpaceId: string | null;
-}): readonly TaskSection<TGroup>[] {
+}): readonly TaskSection<TGroup, TItem>[] {
   const { tasks, groups, listedGroups, activeSpaceId } = input;
   const loose = tasks.filter((task) => {
     if (groups.some((group) => isTaskInGroup(task, group))) return false;

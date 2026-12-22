@@ -8,8 +8,10 @@ import type {
 } from "@t3tools/contracts";
 
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { derivePhysicalProjectKey } from "@t3tools/client-runtime/state/project-grouping";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 
+import { ThreadNote } from "../../notes/ThreadNote";
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
 import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
@@ -318,6 +320,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               showActions={visible.gitActions}
             />
           ) : null,
+          // A draft's thread does not exist yet, and may never.
+          note:
+            visible.note && props.isServerThread ? (
+              <ThreadNote
+                thread={activeThreadRef}
+                projectKey={project ? derivePhysicalProjectKey(project) : null}
+              />
+            ) : null,
           servers:
             density === "full" && !props.draftId && visible.servers ? (
               <ThreadServersPanel environmentId={props.environmentId} threadId={props.threadId} />

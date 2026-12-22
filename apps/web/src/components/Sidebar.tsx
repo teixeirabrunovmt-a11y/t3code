@@ -139,6 +139,7 @@ import { SpacesBar } from "../spaces/SpacesBar";
 import { addTaskToThreadDraft } from "../tasks/sendTask";
 import { threadTaskDropHandlers } from "../tasks/taskDrop";
 import { TasksButton } from "../tasks/TasksButton";
+import { NotesButton } from "../notes/NotesButton";
 import {
   groupsInSpace,
   isGroupInSpace,
@@ -3948,6 +3949,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               spaceGroups={spaceGroups}
               activeSpaceId={activeSpaceId}
             />
+            <NotesButton />
             <BotsSection
               groups={scopeGroups}
               allGroups={projectGroups}
