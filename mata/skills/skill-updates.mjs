@@ -1,6 +1,6 @@
 // Tells the Skills panel who made each skill and if there is a newer version. Changes no skill.
 //   node skill-updates.mjs [--offline]
-// Reads authors from the `npx skills` lock file and from skill-sources.json (see LEIA-ME.md).
+// Reads authors from the `npx skills` lock file and from skill-sources.json (see the guide).
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
