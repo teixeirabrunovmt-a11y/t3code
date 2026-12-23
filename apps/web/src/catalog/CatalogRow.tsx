@@ -7,6 +7,7 @@ import { cn } from "../lib/utils";
 export function CatalogRow({
   icon,
   name,
+  detail,
   children,
   agents,
   actions,
@@ -17,6 +18,8 @@ export function CatalogRow({
 }: {
   icon?: ReactNode;
   name: string;
+  /** Sits beside the name. */
+  detail?: ReactNode;
   children: ReactNode;
   agents?: ReactNode;
   actions?: ReactNode;
@@ -29,14 +32,17 @@ export function CatalogRow({
     <li className="flex min-h-13 items-center gap-3 px-3 py-2">
       {icon}
       <div className="min-w-0 flex-1">
-        <span
-          className={cn(
-            "block truncate text-sm font-medium",
-            on ? "text-foreground" : "text-muted-foreground",
-          )}
-        >
-          {name}
-        </span>
+        <div className="flex items-baseline gap-2">
+          <span
+            className={cn(
+              "min-w-0 truncate text-sm font-medium",
+              on ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {name}
+          </span>
+          {detail}
+        </div>
         {children}
       </div>
       {agents}

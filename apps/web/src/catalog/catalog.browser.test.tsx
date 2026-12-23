@@ -19,10 +19,13 @@ import {
   CODEX_PROVIDER,
   ENVIRONMENT_ID,
   installFakeEnvironment,
+  PROJECT_ID,
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
 import { render } from "../../test/render";
+import { SKILL_GROUPS_STORAGE_KEY, useSkillGroupsStore } from "./skillGroupsStore";
+import { useSkillTagsStore } from "./skillTagsStore";
 
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- swaps the socket for the shared fake environment, as in ChatView.bootstrapThreadModel.browser.test.tsx
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
@@ -34,6 +37,34 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
+const USAGE = JSON.stringify({
+  version: 1,
+  scannedAt: "2026-12-23T00:00:00.000Z",
+  skills: { "release-notes": { byUser: 3, byAgent: 1, lastUsedAt: "2026-12-18T00:00:00.000Z" } },
+});
+const FILES: Readonly<Record<string, string>> = {
+  "skill-usage.json": USAGE,
+  "skill-updates.json": JSON.stringify({
+    version: 1,
+    checkedAt: "2026-12-23T00:00:00.000Z",
+    checker: "/skill-updates.mjs",
+    skills: {
+      council: { folder: "council", manual: true, author: "t3dotgg", source: "t3dotgg/tstack" },
+      "release-notes": {
+        folder: "release-notes",
+        manual: false,
+        author: "emil",
+        source: "emil/skills",
+        state: "behind",
+      },
+    },
+  }),
+  "skill-groups.json": JSON.stringify({
+    version: 1,
+    id: "first",
+    groups: [{ name: "Writing", skills: ["release-notes"] }],
+  }),
+};
 const THREAD_PATH = `/${ENVIRONMENT_ID}/thread-first`;
 const THREAD = { environmentId: ENVIRONMENT_ID, threadId: ThreadId.make("thread-first") };
 
@@ -43,6 +74,7 @@ async function openApp() {
   const environment = installFakeEnvironment([thread], {
     providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
     acceptCommands: true,
+    scratchWorkspaceRoot: "/scratch",
     settings: {
       disabledSkills: ["council"],
       mcpServers: { linear: { transport: { type: "http", url: "https://mcp.linear.app/mcp" } } },
@@ -55,6 +87,8 @@ async function openApp() {
   });
   const drafts = useComposerDraftStore.getState();
   const panels = useRightPanelStore.getState();
+  const skillGroups = useSkillGroupsStore.getState();
+  const skillTags = useSkillTagsStore.getState();
   // A dialog needs its real stacking order to take clicks.
   const style = document.createElement("style");
   style.textContent = appCss;
@@ -69,6 +103,8 @@ async function openApp() {
       style.remove();
       useComposerDraftStore.setState(drafts, true);
       useRightPanelStore.setState(panels, true);
+      useSkillGroupsStore.setState(skillGroups, true);
+      useSkillTagsStore.setState(skillTags, true);
     },
   };
 }
@@ -117,11 +153,12 @@ function answerCatalog() {
         );
       }),
     ),
+    answerRpc(WS_METHODS.projectsEnsureScratch, () => Effect.succeed({ projectId: PROJECT_ID })),
     answerRpc(WS_METHODS.serverRefreshProviders, () => Effect.succeed({ providers: [] })),
     answerRpc(WS_METHODS.projectsReadFile, (input: { relativePath: string }) =>
       Effect.succeed({
         relativePath: input.relativePath,
-        contents: "",
+        contents: FILES[input.relativePath] ?? "",
         byteLength: 0,
         truncated: false,
         exists: input.relativePath.includes("/taken/"),
@@ -178,6 +215,126 @@ it("lists skills and MCP servers and switches them", async () => {
     { mcpServers: { linear: { enabled: false } } },
     { disabledAgentMcpServers: ["playwright"] },
   ]);
+});
+
+it("shows how often each skill was used, and which were not", async () => {
+  using _catalog = answerCatalog();
+  await using _app = await openApp();
+  useRightPanelStore.getState().open(THREAD, "catalog");
+  await expect.element(page.getByText("4 uses")).toBeVisible();
+  const switches = page.getByRole("switch", { name: /^Skill / });
+  const listed = () => switches.elements().map((element) => element.getAttribute("aria-label"));
+  expect(listed()).toEqual(["Skill council", "Skill release-notes"]);
+  const choose = async (menu: string, option: string) => {
+    await page.getByRole("combobox", { name: menu }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  await choose("Sort skills", "Most used");
+  await expect.poll(listed).toEqual(["Skill release-notes", "Skill council"]);
+  await choose("Filter skills", "Not used");
+  await expect.poll(listed).toEqual(["Skill council"]);
+});
+
+it("groups skills by the user's own themes", async () => {
+  using _catalog = answerCatalog();
+  await using _app = await openApp();
+  useRightPanelStore.getState().open(THREAD, "catalog");
+  await page.getByRole("button", { name: "New group" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Writing");
+  await dialog.getByRole("searchbox", { name: "Find skills to add" }).fill("notes");
+  await dialog.getByRole("checkbox", { name: "release-notes" }).click();
+  await dialog.getByRole("button", { name: "Create group" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+
+  const header = page.getByRole("button", { name: "Writing 1", exact: true });
+  await expect.element(header).toHaveAttribute("aria-expanded", "true");
+  await header.click();
+  const notes = page.getByRole("switch", { name: "Skill release-notes" });
+  await expect.element(notes).not.toBeInTheDocument();
+  // A search looks inside folded groups too.
+  await page.getByRole("searchbox", { name: "Search skills" }).fill("notes");
+  await expect.element(notes).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search skills" }).fill("");
+  await expect.element(notes).not.toBeInTheDocument();
+
+  await page.getByRole("button", { name: "Actions for council" }).click();
+  await page.getByRole("menuitemradio", { name: "Writing" }).click();
+  await expect.element(page.getByRole("button", { name: "Writing 2", exact: true })).toBeVisible();
+  expect(JSON.parse(localStorage.getItem(SKILL_GROUPS_STORAGE_KEY)!).groups[0]).toMatchObject({
+    name: "Writing",
+    skills: ["release-notes", "council"],
+  });
+});
+
+it("tags skills and finds them by author or tag", async () => {
+  using _catalog = answerCatalog();
+  await using _app = await openApp();
+  useRightPanelStore.getState().open(THREAD, "catalog");
+  const council = page.getByRole("switch", { name: "Skill council" });
+  const notes = page.getByRole("switch", { name: "Skill release-notes" });
+  await page.getByRole("button", { name: "Show the skills by emil" }).click();
+  await expect.element(council).not.toBeInTheDocument();
+  await expect.element(notes).toBeVisible();
+  await page.getByRole("combobox", { name: "Author or tag" }).click();
+  await page.getByRole("option", { name: "All authors and tags" }).click();
+
+  await page.getByRole("button", { name: "Actions for council" }).click();
+  await page.getByRole("menuitem", { name: "Edit tags and author" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByRole("textbox", { name: "Author" })).toHaveValue("t3dotgg");
+  await dialog.getByRole("textbox", { name: "Tags, separated by commas" }).fill("favorite");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("searchbox", { name: "Search skills" }).fill("favorite");
+  await expect.element(notes).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "Show the skills tagged favorite" }))
+    .toBeVisible();
+});
+
+it("takes the suggested groups once", async () => {
+  using _catalog = answerCatalog();
+  await using _app = await openApp();
+  useRightPanelStore.getState().open(THREAD, "catalog");
+  const suggested = page.getByRole("button", { name: "Use the suggested groups" });
+  await suggested.click();
+  await expect.element(page.getByRole("button", { name: "Writing 1", exact: true })).toBeVisible();
+  await expect.element(suggested).not.toBeInTheDocument();
+});
+
+it("hands an author's new versions to an agent", async () => {
+  using _catalog = answerCatalog();
+  await using _app = await openApp();
+  useRightPanelStore.getState().open(THREAD, "catalog");
+  await expect.element(page.getByText("1 skill has a new version")).toBeVisible();
+  await page.getByRole("button", { name: "Show them" }).click();
+  await expect.element(page.getByRole("switch", { name: "Skill council" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Update 1 by emil in chat" }).click();
+  await expect
+    .element(page.getByTestId("composer-editor").getByText(/Update these skills to their authors/))
+    .toBeVisible();
+});
+
+it("collects changes in who calls skills, for an agent to write", async () => {
+  using _catalog = answerCatalog();
+  await using _app = await openApp();
+  useRightPanelStore.getState().open(THREAD, "catalog");
+  const choose = async (name: string, caller: string) => {
+    await page.getByRole("button", { name: `Actions for ${name}` }).click();
+    await page.getByRole("menuitemradio", { name: caller, exact: true }).click();
+  };
+  await choose("council", "You, and agents on their own");
+  await choose("release-notes", "Only you");
+  await expect.element(page.getByText(/^2 changes in who calls skills/)).toBeVisible();
+  // Back to what the file says, there is nothing left to write.
+  await choose("release-notes", "You, and agents on their own");
+  await expect.element(page.getByText(/^1 change in who calls skills/)).toBeVisible();
+  await page.getByRole("button", { name: "Apply in chat" }).click();
+  await expect
+    .element(
+      page.getByTestId("composer-editor").getByText(/call these skills on their own: council/),
+    )
+    .toBeVisible();
 });
 
 it("saves a written skill in a project, and hands a link to an agent", async () => {
