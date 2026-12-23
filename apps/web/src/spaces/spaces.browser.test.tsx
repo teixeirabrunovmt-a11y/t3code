@@ -282,8 +282,8 @@ it("marks a bot's threads and takes a bot dropped on a project", async () => {
     instructions: "",
     modelSelection: null,
     runtimeMode: null,
-    workspace: "worktree",
     projectKeys: [derivePhysicalProjectKey(web)],
+    home: null,
   };
   useBotsStore.setState({
     bots: [bot, { ...bot, id: "gardener", name: "Gardener", monkey: "howler" }],
@@ -293,8 +293,9 @@ it("marks a bot's threads and takes a bot dropped on a project", async () => {
   await using screen = await renderSidebar();
   await expect.element(screen.getByRole("img", { name: "Nova" })).toBeVisible();
 
-  const inApi = screen.getByRole("button", { name: "New thread with Nova in api" });
-  await expect.element(inApi).not.toBeInTheDocument();
+  // One face on each folder of the captain, besides the one in the row of captains.
+  const talk = screen.getByRole("button", { name: "Talk to Nova" });
+  expect(talk.elements()).toHaveLength(1);
   const dataTransfer = new DataTransfer();
   dataTransfer.setData(BOT_DRAG_TYPE, bot.id);
   const folder = screen.getByRole("button", { name: "api", exact: true }).element();
@@ -302,7 +303,7 @@ it("marks a bot's threads and takes a bot dropped on a project", async () => {
     new DragEvent("dragover", { dataTransfer, bubbles: true, cancelable: true }),
   );
   folder.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
-  await expect.element(inApi).toBeVisible();
+  await vi.waitFor(() => expect(talk.elements()).toHaveLength(2));
   expect(useBotsStore.getState().bots[0]!.projectKeys).toEqual(
     [web, api].map(derivePhysicalProjectKey),
   );

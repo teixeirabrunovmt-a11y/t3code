@@ -245,6 +245,7 @@ export interface FakeThread {
   readonly deleted?: true;
   readonly id: ThreadId;
   readonly title: string;
+  readonly group?: OrchestrationV2ThreadShell["group"];
   /** Defaults to GPT-5.4 on Codex. */
   readonly modelSelection?: ModelSelection;
   /** The first is the thread's active provider thread. */
@@ -302,6 +303,7 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     branch: "main",
     worktreePath: null,
     activeProviderThreadId: thread.providerThreads?.[0]?.id ?? null,
+    ...(thread.group === undefined ? {} : { group: thread.group }),
     ...(thread.issues === undefined ? {} : { issues: thread.issues }),
     ...(thread.pullRequests === undefined ? {} : { pullRequests: thread.pullRequests }),
     ...(thread.linkOrigin === undefined ? {} : { linkOrigin: thread.linkOrigin }),

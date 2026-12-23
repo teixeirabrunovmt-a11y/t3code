@@ -8,6 +8,7 @@ import { T, useGT } from "gt-react";
 import { FolderIcon, ListTodoIcon, PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { useOpenCaptain } from "../bots/captainConversation";
 import { ProjectFavicon } from "../components/ProjectFavicon";
 import { useSettingsProjectGroups } from "../components/settings/useSettingsProjectGroups";
 import { Button } from "../components/ui/button";
@@ -43,6 +44,7 @@ import { groupProjectKey, ProjectSelect } from "./ProjectSelect";
 import { addTaskToThreadDraft, openTaskThread } from "./sendTask";
 import { draggedTask } from "./taskDrop";
 import { TaskDialog } from "./TaskDialog";
+import { withTaskReference } from "./taskReference";
 import { TaskRow, type TaskActions } from "./TaskRow";
 import { TASK_DRAG_TYPE, taskSections, useTasksStore, type Task } from "./tasksStore";
 
@@ -185,6 +187,7 @@ export function TasksPage() {
   const gt = useGT();
   const navigate = useNavigate();
   const handleNewThread = useNewThreadHandler();
+  const openCaptain = useOpenCaptain();
   const allGroups = useSettingsProjectGroups();
   const projectsReady = useAllEnvironmentProjectSnapshotsReady();
   const tasks = useTasksStore((state) => state.tasks);
@@ -231,7 +234,13 @@ export function TasksPage() {
       if (task.projectKey === null) {
         useTasksStore.getState().updateTask(task.id, { projectKey: groupProjectKey(group) });
       }
-      void openTaskThread(handleNewThread, task, project, bot);
+      if (bot === null) void openTaskThread(handleNewThread, task, project);
+      else {
+        void openCaptain(bot, {
+          fallback: project,
+          editPrompt: (prompt) => withTaskReference(prompt, task),
+        });
+      }
     },
     addToThread: (task, thread) => {
       addTaskToThreadDraft(task, thread);

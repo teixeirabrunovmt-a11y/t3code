@@ -131,7 +131,7 @@ function TaskMenu({
           <MenuSub>
             <MenuSubTrigger>
               <CirclePlayIcon />
-              <T>New thread with a bot</T>
+              <T>Give to a captain</T>
             </MenuSubTrigger>
             <MenuSubPopup>
               {bots.map((bot) => (

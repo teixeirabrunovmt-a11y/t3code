@@ -38,41 +38,23 @@ function useMemoryOptions(
   bot: Bot,
   groups: readonly SidebarProjectSnapshot[],
 ): readonly MemoryOption[] {
-  const gt = useGT();
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const members = groups
     .filter((group) => isBotInGroup(bot, group))
-    .flatMap((group) =>
-      group.memberProjects.map((member) => ({ member, title: group.displayName })),
-    );
+    .flatMap((group) => group.memberProjects);
   const environmentIds = new Set<EnvironmentId>([
     ...(primaryEnvironmentId === null ? [] : [primaryEnvironmentId]),
-    ...members.map(({ member }) => member.environmentId),
+    ...members.map((member) => member.environmentId),
   ]);
-  // Memory lives on the machine a thread runs on, so machines need names once there are two.
-  const named = (label: string, machine: string) =>
-    environmentIds.size > 1 ? `${label} (${machine})` : label;
   return environments.flatMap((environment): MemoryOption[] => {
     const { environmentId } = environment;
     const root = environment.serverConfig?.scratchWorkspaceRoot;
     if (!environmentIds.has(environmentId) || !root) return [];
-    const files = [
-      { label: gt`Every project`, project: null },
-      ...members
-        .filter(({ member }) => member.environmentId === environmentId)
-        .map(({ member, title }) => ({ label: title, project: { id: member.id, title } })),
+    const name = botMemoryFileName(bot);
+    return [
+      { environmentId, root, name, key: `${environmentId}:${name}`, label: environment.label },
     ];
-    return files.map(({ label, project }) => {
-      const name = botMemoryFileName(bot, project);
-      return {
-        environmentId,
-        root,
-        name,
-        key: `${environmentId}:${name}`,
-        label: named(label, environment.label),
-      };
-    });
   });
 }
 
@@ -104,7 +86,7 @@ function MemoryEditor({ file, onClose }: { file: MemoryOption; onClose: () => vo
       if (!isCurrent()) return;
       setState({
         kind: "failed",
-        message: thrownErrorMessage(error, m) ?? gt`Could not read this memory.`,
+        message: thrownErrorMessage(error, m) ?? gt`Could not read these notes.`,
       });
     }
   });
@@ -133,7 +115,7 @@ function MemoryEditor({ file, onClose }: { file: MemoryOption; onClose: () => vo
           saved: latest,
           text,
           saving: false,
-          notice: gt`The bot changed this file while you were editing. Save again to replace its version, or cancel and reopen to see it.`,
+          notice: gt`The captain changed this file while you were editing. Save again to replace its version, or cancel and reopen to see it.`,
         });
         return;
       }
@@ -145,7 +127,7 @@ function MemoryEditor({ file, onClose }: { file: MemoryOption; onClose: () => vo
         saved,
         text,
         saving: false,
-        notice: thrownErrorMessage(error, m) ?? gt`Could not save this memory.`,
+        notice: thrownErrorMessage(error, m) ?? gt`Could not save these notes.`,
       });
     }
   };
@@ -161,7 +143,7 @@ function MemoryEditor({ file, onClose }: { file: MemoryOption; onClose: () => vo
             rows={12}
             disabled={!ready}
             value={ready ? state.text : ""}
-            placeholder={state.kind === "loading" ? gt`Loading…` : gt`Nothing remembered yet`}
+            placeholder={state.kind === "loading" ? gt`Loading…` : gt`Nothing written yet`}
             onChange={(event) => {
               const text = event.target.value;
               setState((current) => (current.kind === "ready" ? { ...current, text } : current));
@@ -216,22 +198,25 @@ export function BotMemoryDialog({
     >
       <DialogPopup className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{gt`Memory of ${{ name: bot.name }}`}</DialogTitle>
+          <DialogTitle>{gt`Notes of ${{ name: bot.name }}`}</DialogTitle>
           <DialogDescription>
-            <T>The bot reads these notes before it starts and adds to them as it learns.</T>
+            <T>
+              The rules, the plan and what this captain has learned. It keeps them up to date
+              itself.
+            </T>
           </DialogDescription>
         </DialogHeader>
         {file === undefined ? (
           <DialogPanel>
             <p className="text-sm text-muted-foreground">
-              <T>Memory needs a connected machine that has a Scratch folder.</T>
+              <T>Notes need a connected machine that has a Scratch folder.</T>
             </p>
           </DialogPanel>
         ) : (
           <>
             {options.length > 1 ? (
               <div className="flex flex-col gap-2 px-6 pb-4">
-                <Label htmlFor={id}>{gt`About`}</Label>
+                <Label htmlFor={id}>{gt`Machine`}</Label>
                 <Select value={file.key} onValueChange={(key) => setChosenKey(key)}>
                   <SelectTrigger id={id}>
                     <SelectValue>{file.label}</SelectValue>

@@ -132,7 +132,7 @@ import {
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import { BotsSection } from "../bots/BotsSection";
 import { isBotInGroup, setBotInGroup, useBotsStore, type Bot } from "../bots/botsStore";
-import { openBotThread } from "../bots/openBotThread";
+import { useOpenCaptain } from "../bots/captainConversation";
 import { InboxButton } from "../spaces/InboxButton";
 import { useInbox, useThreadSignals } from "../spaces/inbox";
 import { SpacesBar } from "../spaces/SpacesBar";
@@ -1491,9 +1491,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const target = folderTargetProject(group);
     void handleNewThread(scopeProjectRef(target.environmentId, target.id));
   });
-  const startBotThread = useStableCallback((bot: Bot, group: SidebarProjectSnapshot) => {
+  const openCaptain = useOpenCaptain();
+  const startBotThread = useStableCallback((bot: Bot, group: SidebarProjectSnapshot | null) => {
     if (isMobile) setOpenMobile(false);
-    void openBotThread(handleNewThread, bot, folderTargetProject(group));
+    void openCaptain(bot, group === null ? {} : { fallback: folderTargetProject(group) });
   });
   const dropBotOnProject = useStableCallback((group: SidebarProjectSnapshot, botId: string) => {
     const { bots, updateBot } = useBotsStore.getState();
@@ -1536,14 +1537,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               },
               {
                 id: "bots",
-                label: gt`Bots`,
+                label: gt`Captains`,
                 children: [
                   ...bots.map((bot) => ({
                     id: `bot:${bot.id}` as const,
                     label: bot.name,
                     checked: isBotInGroup(bot, group),
                   })),
-                  { id: "new-bot", label: gt`New bot`, separatorBefore: bots.length > 0 },
+                  { id: "new-bot", label: gt`New captain`, separatorBefore: bots.length > 0 },
                 ],
               },
               { id: "project-settings", label: gt`Project settings`, icon: "settings" },

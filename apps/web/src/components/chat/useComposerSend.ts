@@ -175,7 +175,7 @@ import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import type { SessionPhase } from "../../types";
 import type { DraftSessionState } from "../../composerDraftStore";
-import { botBlockForSend } from "../../bots/openBotThread";
+import { botBlockForSend } from "../../bots/captainConversation";
 import { draftSendGroup } from "../../lib/draftThreadGroup";
 import { markReferencedTasksSent } from "../../tasks/sendTask";
 import type { ComposerHandleRef } from "../../composerHandleContext";
@@ -1228,7 +1228,7 @@ export function useComposerSend(input: ComposerSendInput) {
       effort: ctxSelectedPromptEffort,
       text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
     });
-    // Every message that starts from an empty context tells the agent which bot it is.
+    // Every message that starts from an empty context tells the agent which captain it is.
     const botBlock =
       isLocalDraftThread || activeMessageCount === 0 || freshArm !== undefined
         ? botBlockForSend({

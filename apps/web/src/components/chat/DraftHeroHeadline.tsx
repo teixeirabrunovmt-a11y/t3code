@@ -279,7 +279,7 @@ export function DraftHeroHeadline({
       {bot ? (
         <p className="mt-2 flex max-w-full items-center justify-center gap-1.5 text-muted-foreground text-sm">
           <BotBadge bot={bot} />
-          <span className="min-w-0 truncate">{gt`With ${{ bot: bot.name }}`}</span>
+          <span className="min-w-0 truncate">{gt`Tell ${{ captain: bot.name }} what to look after`}</span>
         </p>
       ) : groupName === null || !sendsToGroup ? null : (
         <p className="mt-2 flex max-w-full items-center justify-center gap-1.5 text-muted-foreground text-sm">

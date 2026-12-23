@@ -9,14 +9,9 @@ import { contextMenuSourceOf } from "../contextMenuSource";
 import { cn } from "../lib/utils";
 import { readLocalApi } from "../localApi";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
-import { openThreads } from "../spaces/inbox";
+import { openThreads, signalForUser } from "../spaces/inbox";
 import { SIGNAL_CLASS_NAME } from "../spaces/SignalMarks";
-import {
-  SIGNAL_LABEL,
-  summarizeSignals,
-  threadSignal,
-  type ThreadSignal,
-} from "../spaces/threadSignal";
+import { SIGNAL_LABEL, summarizeSignals, type ThreadSignal } from "../spaces/threadSignal";
 import { useUiStateStore } from "../uiStateStore";
 import { BotBadge } from "./BotBadge";
 import { BotDialog } from "./BotDialog";
@@ -42,7 +37,8 @@ const SIGNAL_MOTION = {
   working: "working",
 } as const satisfies Record<ThreadSignal, MonkeyMotion>;
 
-export type StartBot = (bot: Bot, group: SidebarProjectSnapshot) => void;
+/** `group` is where to start a captain that has no project yet. */
+export type StartBot = (bot: Bot, group: SidebarProjectSnapshot | null) => void;
 
 /** The menu of a bot; `group` is set where it opens from a project's bot. */
 function useBotMenu(onStart: StartBot) {
@@ -50,6 +46,7 @@ function useBotMenu(onStart: StartBot) {
   const setEditor = useBotsStore((state) => state.setEditor);
   const updateBot = useBotsStore((state) => state.updateBot);
   const deleteBot = useBotsStore((state) => state.deleteBot);
+  const setBotHome = useBotsStore((state) => state.setBotHome);
   return async (
     bot: Bot,
     group: SidebarProjectSnapshot | null,
@@ -61,14 +58,16 @@ function useBotMenu(onStart: StartBot) {
     if (!api) return;
     const clicked = await api.contextMenu.show(
       [
-        ...(group === null ? [] : [{ id: "start" as const, label: gt`New thread` }]),
-        { id: "edit" as const, label: gt`Edit bot` },
-        { id: "memory" as const, label: gt`Memory` },
+        { id: "edit" as const, label: gt`Edit captain` },
+        { id: "memory" as const, label: gt`Notes` },
+        ...(bot.home === null
+          ? []
+          : [{ id: "restart" as const, label: gt`Start a new conversation` }]),
         ...(group === null
           ? [
               {
                 id: "delete" as const,
-                label: gt`Delete bot`,
+                label: gt`Delete captain`,
                 destructive: true,
                 separatorBefore: true,
               },
@@ -84,13 +83,15 @@ function useBotMenu(onStart: StartBot) {
       { x: event.clientX, y: event.clientY },
       contextMenuSourceOf(event),
     );
-    if (clicked === "start" && group !== null) onStart(bot, group);
-    else if (clicked === "edit" || clicked === "memory") {
+    if (clicked === "restart") {
+      setBotHome(bot.id, null);
+      onStart({ ...bot, home: null }, group);
+    } else if (clicked === "edit" || clicked === "memory") {
       setEditor({ kind: clicked, botId: bot.id });
     } else if (clicked === "remove" && group !== null) updateBot(setBotInGroup(bot, group, false));
     else if (clicked === "delete") {
       const confirmed = await api.dialogs.confirm(
-        gt`Delete the bot "${{ name: bot.name }}"? Its threads and memory files stay.`,
+        gt`Delete the captain "${{ name: bot.name }}"? Its threads and notes file stay.`,
         { variant: "destructive" },
       );
       if (confirmed) deleteBot(bot.id);
@@ -100,7 +101,7 @@ function useBotMenu(onStart: StartBot) {
 
 const MAX_FOLDER_BOTS = 3;
 
-/** The project's bots, on its folder's line. A click opens a new thread with one. */
+/** The captains of a project, on its folder's line. A click opens the captain's conversation. */
 export function FolderBots({
   group,
   onStart,
@@ -131,13 +132,13 @@ export function FolderBots({
           render={
             <button
               type="button"
-              aria-label={gt`New thread with ${{ bot: bot.name }} in ${{ project: group.displayName }}`}
+              aria-label={gt`Talk to ${{ captain: bot.name }}`}
               onClick={() => onStart(bot, group)}
               onContextMenu={(event) => void showMenu(bot, group, event)}
               className={FACE_BUTTON_CLASS_NAME}
             />
           }
-          label={gt`New thread with ${{ bot: bot.name }}`}
+          label={gt`Talk to ${{ captain: bot.name }}`}
         >
           <BotBadge bot={bot} />
         </SharedTooltipTrigger>
@@ -145,7 +146,7 @@ export function FolderBots({
       {rest.length > 0 ? (
         <button
           type="button"
-          aria-label={gt`More bots in ${{ project: group.displayName }}`}
+          aria-label={gt`More captains in ${{ project: group.displayName }}`}
           onClick={(event) => void showRest(event)}
           className={cn(
             FACE_BUTTON_CLASS_NAME,
@@ -168,7 +169,7 @@ export function useFolderBotCount(group: SidebarProjectSnapshot): number {
   return Math.min(useGroupBots(group).length, MAX_FOLDER_BOTS);
 }
 
-/** A row with every bot of the listed projects, above the thread list. */
+/** A row with every captain of the listed projects, above the thread list. */
 export const BotsSection = memo(function BotsSection({
   groups,
   allGroups,
@@ -197,35 +198,36 @@ export const BotsSection = memo(function BotsSection({
     editor?.kind === "memory" ? allBots.find((bot) => bot.id === editor.botId) : undefined;
 
   const start = async (bot: Bot, event: ReactMouseEvent<HTMLButtonElement>) => {
-    const own = groups.filter((group) => isBotInGroup(bot, group));
-    if (own.length === 1) {
-      onStart(bot, own[0]!);
+    if (bot.projectKeys.length > 0 || bot.home !== null) {
+      onStart(bot, null);
       return;
     }
-    const choices = own.length > 0 ? own : groups;
     const api = readLocalApi();
-    if (!api || choices.length === 0) return;
+    if (!api || groups.length === 0) return;
     const box = event.currentTarget.getBoundingClientRect();
     const clicked = await api.contextMenu.show(
-      choices.map((group) => ({ id: group.projectKey, label: group.displayName })),
+      groups.map((group) => ({ id: group.projectKey, label: group.displayName })),
       { x: box.left, y: box.bottom },
       contextMenuSourceOf(event),
     );
-    const group = choices.find((candidate) => candidate.projectKey === clicked);
+    const group = groups.find((candidate) => candidate.projectKey === clicked);
     if (!group) return;
-    if (own.length === 0) updateBot(setBotInGroup(bot, group, true));
-    onStart(bot, group);
+    const placed = setBotInGroup(bot, group, true);
+    updateBot(placed);
+    onStart(placed, group);
   };
 
   return (
     <section
-      aria-label={gt`Bots`}
+      aria-label={gt`Captains`}
       className="mt-1 flex flex-wrap items-center gap-2 px-(--sidebar-row-content-inset) py-1"
     >
       {bots.map((bot) => {
         const botThreads = open.filter((thread) => findBotForThreadGroup([bot], thread.group));
         const now = new Date().toISOString();
-        const summary = summarizeSignals(botThreads.map((thread) => threadSignal(thread, now)));
+        const summary = summarizeSignals(
+          botThreads.map((thread) => signalForUser(allBots, thread, now)),
+        );
         const signal = summary.tone ?? (summary.working ? "working" : null);
         const motion = signal
           ? SIGNAL_MOTION[signal]
@@ -270,21 +272,31 @@ export const BotsSection = memo(function BotsSection({
           <Button
             size={bots.length === 0 ? "xs" : "icon-xs"}
             variant="ghost-muted"
-            aria-label={gt`New bot`}
-            onClick={() => setEditor({ kind: "create", projectKeys: [] })}
+            aria-label={gt`New captain`}
+            onClick={() =>
+              setEditor({
+                kind: "create",
+                // With one project in sight there is nothing to choose.
+                projectKeys:
+                  groups.length === 1
+                    ? groups[0]!.memberProjects.map((member) => member.physicalProjectKey)
+                    : [],
+              })
+            }
           />
         }
-        label={gt`New bot`}
+        label={gt`New captain`}
         disabled={bots.length === 0}
       >
         <PlusIcon aria-hidden />
-        {bots.length === 0 ? gt`New bot` : null}
+        {bots.length === 0 ? gt`New captain` : null}
       </SharedTooltipTrigger>
       {editor === null ? null : editor.kind !== "memory" ? (
         <BotDialog
           key={editor.kind === "edit" ? editor.botId : "create"}
           editor={editor}
           groups={allGroups}
+          onCreated={(bot) => onStart(bot, null)}
         />
       ) : memoryBot ? (
         <BotMemoryDialog key={memoryBot.id} bot={memoryBot} groups={allGroups} />

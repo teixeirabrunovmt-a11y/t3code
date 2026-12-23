@@ -4,9 +4,10 @@ import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/th
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { useState } from "react";
 
+import { findCaptainOfCrewThread, useBotsStore, type Bot } from "../bots/botsStore";
 import { resolveThreadLastVisitedAt, useSnoozeWakeClock } from "../components/Sidebar.logic";
 import { useUiStateStore } from "../uiStateStore";
-import { threadSignal, type ThreadSignalEntry } from "./threadSignal";
+import { threadSignal, type ThreadSignal, type ThreadSignalEntry } from "./threadSignal";
 
 function threadKey(thread: Pick<EnvironmentThreadShell, "environmentId" | "id">): string {
   return scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
@@ -32,9 +33,34 @@ export function openThreads(input: {
     }));
 }
 
+/** A captain reads what its crew finishes, so only the captain's own report is news to the user. */
+export function signalForUser(
+  bots: readonly Bot[],
+  thread: Parameters<typeof threadSignal>[0],
+  now: string,
+): ThreadSignal | null {
+  const signal = threadSignal(thread, now);
+  return signal === "done" && findCaptainOfCrewThread(bots, thread) ? null : signal;
+}
+
+/** The open threads of a captain's crew, with what each is up to. */
+export function crewOf(
+  bot: Bot,
+  threads: readonly EnvironmentThreadShell[],
+  lastVisitedAtById: Readonly<Record<string, string>>,
+) {
+  const now = new Date().toISOString();
+  return openThreads({
+    threads: threads.filter((thread) => findCaptainOfCrewThread([bot], thread)),
+    delegatedUnderParent: new Set(),
+    lastVisitedAtById,
+  }).map((thread) => ({ thread, signal: threadSignal(thread, now) }));
+}
+
 type SignalInput = Parameters<typeof openThreads>[0] & {
   /** Recomputes when a snooze ends, which changes no thread. */
   readonly snoozeClock: number;
+  readonly bots: readonly Bot[];
 };
 
 function resolveThreadSignals(input: SignalInput): readonly ThreadSignalEntry[] {
@@ -42,7 +68,7 @@ function resolveThreadSignals(input: SignalInput): readonly ThreadSignalEntry[] 
   return openThreads(input).map((thread) => ({
     key: threadKey(thread),
     projectKey: `${thread.environmentId}:${thread.projectId}`,
-    signal: threadSignal(thread, now),
+    signal: signalForUser(input.bots, thread, now),
   }));
 }
 
@@ -51,8 +77,9 @@ export function useThreadSignals(
   input: Pick<SignalInput, "threads" | "delegatedUnderParent">,
 ): readonly ThreadSignalEntry[] {
   const lastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const bots = useBotsStore((state) => state.bots);
   const snoozeClock = useSnoozeWakeClock(input.threads);
-  return resolveThreadSignals({ ...input, lastVisitedAtById, snoozeClock });
+  return resolveThreadSignals({ ...input, lastVisitedAtById, snoozeClock, bots });
 }
 
 /**

@@ -1,8 +1,6 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 
-import type { Bot } from "../bots/botsStore";
-import { openBotThread } from "../bots/openBotThread";
 import { useComposerDraftStore } from "../composerDraftStore";
 import type { NewThreadHandler } from "../hooks/useHandleNewThread";
 import { formatTaskReference, referencedTasks, withTaskReference } from "./taskReference";
@@ -18,10 +16,8 @@ export async function openTaskThread(
   handleNewThread: NewThreadHandler,
   task: Task,
   project: ProjectTarget,
-  bot: Bot | null,
 ): Promise<void> {
   const prompt = `${formatTaskReference(task)} `;
-  if (bot !== null) return openBotThread(handleNewThread, bot, project, prompt);
   await handleNewThread(scopeProjectRef(project.environmentId, project.id), { prompt });
 }
 

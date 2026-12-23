@@ -2,7 +2,9 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
   ORCHESTRATION_V2_WS_METHODS,
+  ThreadId,
   type OrchestrationV2ThreadLaunchInput,
+  type ThreadGroup,
 } from "@t3tools/contracts";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -23,10 +25,11 @@ import {
   PROJECT_ID,
   threadWithHistory,
   type FakeDriver,
+  type FakeThread,
 } from "../../test/fakeEnvironment";
 import { render } from "../../test/render";
 import { botMemoryFileName } from "./botMessage";
-import { useBotsStore } from "./botsStore";
+import { botThreadGroup, useBotsStore, type Bot } from "./botsStore";
 
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- swaps the socket for the shared fake environment, as in ChatView.bootstrapThreadModel.browser.test.tsx
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
@@ -40,10 +43,10 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
 
 const SCRATCH = "/home/me/.t3/scratch";
 
-async function openApp() {
+async function openApp(more: readonly FakeThread[] = [], group?: ThreadGroup) {
   await page.viewport(1280, 900);
-  const thread = threadWithHistory("thread-first", 1);
-  const environment = installFakeEnvironment([thread], {
+  const thread = { ...threadWithHistory("thread-first", 1), ...(group ? { group } : {}) };
+  const environment = installFakeEnvironment([thread, ...more], {
     providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
     acceptCommands: true,
     settings: { threadGroupsEnabled: true },
@@ -74,7 +77,7 @@ async function openApp() {
   };
 }
 
-it("creates a bot in a project and starts a thread as that bot", async () => {
+it("creates a captain, starts its conversation, and comes back to it", async () => {
   const launches: OrchestrationV2ThreadLaunchInput[] = [];
   using _launch = answerRpc(
     ORCHESTRATION_V2_WS_METHODS.launchThread,
@@ -84,27 +87,37 @@ it("creates a bot in a project and starts a thread as that bot", async () => {
     },
   );
   await using _app = await openApp();
-  await page.getByRole("button", { name: "New bot" }).click();
+  await expect
+    .element(page.getByRole("button", { name: "render", exact: true }).first())
+    .toBeVisible();
+  await page.getByRole("button", { name: "New captain" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("Nova");
   await page.getByRole("button", { name: "Orangutan" }).click();
+  // The only project is already chosen.
+  await expect.element(page.getByRole("checkbox", { name: "render" })).toBeChecked();
+  await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByRole("textbox", { name: "Instructions" }).fill("Review with care.");
   await page.getByRole("combobox", { name: "Permissions" }).click();
   await page.getByRole("option", { name: "Supervised" }).click();
-  // The fake environment has no branches to start a worktree from.
-  await page.getByRole("combobox", { name: "Works in" }).click();
-  await page.getByRole("option", { name: "The project folder" }).click();
-  await page.getByRole("checkbox", { name: "render" }).click();
-  await page.getByRole("button", { name: "Create bot" }).click();
+  await page.getByRole("button", { name: "Create and talk" }).click();
 
-  await page.getByRole("button", { name: "New thread with Nova in render" }).click();
-  await expect.element(page.getByText("With Nova")).toBeVisible();
+  await expect.element(page.getByText("Tell Nova what to look after")).toBeVisible();
   await expect.element(page.getByText("Supervised").first()).toBeVisible();
   await userEvent.click(page.getByTestId("composer-editor"));
-  await userEvent.keyboard("Fix the login{Enter}");
+  await userEvent.keyboard("Fix the login");
+
+  // Half a message is not lost by looking elsewhere: the captain has one conversation.
+  await vi.waitFor(() => expect(useBotsStore.getState().bots[0]!.home).not.toBeNull());
+  await page.getByText("Thread thread-first").first().click();
+  await expect.element(page.getByText("Tell Nova what to look after")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Talk to Nova" }).click();
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("{Enter}");
 
   const bot = useBotsStore.getState().bots[0]!;
   await vi.waitFor(() => expect(launches).toHaveLength(1));
   expect(launches[0]).toMatchObject({
+    threadId: bot.home!.threadId,
     projectId: PROJECT_ID,
     title: "Fix the login",
     runtimeMode: "approval-required",
@@ -113,15 +126,15 @@ it("creates a bot in a project and starts a thread as that bot", async () => {
   const text = launches[0]!.initialMessage!.text;
   expect(text.startsWith("Fix the login\n\n<t3_bot")).toBe(true);
   expect(text).toContain("Review with care.");
-  expect(text).toContain(`${SCRATCH}/${botMemoryFileName(bot, null)}`);
-  expect(text).toContain(`${SCRATCH}/${botMemoryFileName(bot, { id: PROJECT_ID, title: "" })}`);
+  expect(text).toContain(`${SCRATCH}/${botMemoryFileName(bot)}`);
+  expect(text).toContain(`projectId ${PROJECT_ID}`);
 
   // The chat shows only what the user wrote.
   await expect.element(page.getByText("Fix the login").first()).toBeVisible();
   expect(document.body.textContent).not.toContain("t3_bot");
 });
 
-it("shows and saves the bot's memory, without overwriting what the bot just wrote", async () => {
+it("shows and saves a captain's notes, without overwriting what it just wrote", async () => {
   let contents = "2026-01-01: uses pnpm";
   using _read = answerRpc("projects.readFile", (input: { relativePath: string }) =>
     Effect.sync(() => ({
@@ -146,7 +159,6 @@ it("shows and saves the bot's memory, without overwriting what the bot just wrot
     instructions: "",
     modelSelection: null,
     runtimeMode: null,
-    workspace: "worktree",
     projectKeys: [],
   });
   useBotsStore.getState().setEditor({
@@ -163,4 +175,33 @@ it("shows and saves the bot's memory, without overwriting what the bot just wrot
   await page.getByRole("button", { name: "Save" }).click();
   await expect.element(notes).not.toBeInTheDocument();
   expect(contents).toBe("mine");
+});
+
+it("links a captain's conversation and its crew, both ways", async () => {
+  const captain: Bot = {
+    id: "nova",
+    name: "Nova",
+    monkey: "gorilla",
+    instructions: "",
+    modelSelection: null,
+    runtimeMode: null,
+    projectKeys: [],
+    home: {
+      environmentId: ENVIRONMENT_ID,
+      threadId: ThreadId.make("thread-first"),
+      openedAt: "2020-01-01T00:00:00.000Z",
+    },
+  };
+  const group = botThreadGroup(captain);
+  await using _app = await openApp([{ ...threadWithHistory("thread-crew", 1), group }], group);
+  useBotsStore.setState({ bots: [captain] });
+  const crew = page.getByRole("navigation", { name: "Crew of Nova" });
+  await expect
+    .element(crew.getByRole("button", { name: "Nova" }))
+    .toHaveAttribute("aria-current", "page");
+  const member = crew.getByRole("button", { name: "Thread thread-crew" });
+  await member.click();
+  await expect.element(member).toHaveAttribute("aria-current", "page");
+  await crew.getByRole("button", { name: "Nova" }).click();
+  await expect.element(member).not.toHaveAttribute("aria-current");
 });

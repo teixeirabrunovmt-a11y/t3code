@@ -1,4 +1,12 @@
-import type { ModelSelection, RuntimeMode, ThreadGroup } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ModelSelection,
+  RuntimeMode,
+  ScopedThreadRef,
+  ThreadGroup,
+  ThreadId,
+} from "@t3tools/contracts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { create } from "zustand";
 
 import { randomUUID } from "../lib/utils";
@@ -17,22 +25,32 @@ const RUNTIME_MODES: readonly RuntimeMode[] = [
   "full-access",
 ];
 
+/** A captain's conversation, or the draft it will start from. */
+export interface CaptainHome extends ScopedThreadRef {
+  readonly openedAt: string;
+}
+
+/**
+ * The user calls these captains: one lasting conversation that looks after work and runs other
+ * threads, its crew. The code, the storage key and the message block keep their first name, bot.
+ */
 export interface Bot {
   /** Also names its memory files and its thread group, so a rename keeps both. */
   readonly id: string;
   readonly name: string;
   readonly monkey: MonkeyId;
+  /** Standing instructions. Usually empty: a captain writes its own rules from what the user says. */
   readonly instructions: string;
   /** `null` uses the project's default. */
   readonly modelSelection: ModelSelection | null;
   /** `null` uses the project's default. */
   readonly runtimeMode: RuntimeMode | null;
-  readonly workspace: "worktree" | "local";
-  /** Physical project keys, as in spaces. */
+  /** Physical project keys, as in spaces. The conversation opens in the first. */
   readonly projectKeys: readonly string[];
+  readonly home: CaptainHome | null;
 }
 
-export type BotDraft = Omit<Bot, "id">;
+export type BotDraft = Omit<Bot, "id" | "home">;
 
 export type BotEditor =
   | { readonly kind: "edit"; readonly botId: string }
@@ -66,6 +84,16 @@ function parseModelSelection(value: unknown): ModelSelection | null {
   const { instanceId, model } = value as Record<string, unknown>;
   return typeof instanceId === "string" && typeof model === "string"
     ? (value as ModelSelection)
+    : null;
+}
+
+function parseHome(value: unknown): CaptainHome | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { environmentId, threadId, openedAt } = value as Record<string, unknown>;
+  return typeof environmentId === "string" &&
+    typeof threadId === "string" &&
+    typeof openedAt === "string"
+    ? { environmentId: environmentId as EnvironmentId, threadId: threadId as ThreadId, openedAt }
     : null;
 }
 
@@ -104,10 +132,10 @@ export function parseBots(raw: string | null): PersistedBots {
         instructions: typeof bot.instructions === "string" ? bot.instructions : "",
         modelSelection: parseModelSelection(bot.modelSelection),
         runtimeMode: RUNTIME_MODES.find((mode) => mode === bot.runtimeMode) ?? null,
-        workspace: bot.workspace === "local" ? "local" : "worktree",
         projectKeys: Array.isArray(bot.projectKeys)
           ? bot.projectKeys.filter((key): key is string => typeof key === "string")
           : [],
+        home: parseHome(bot.home),
       },
     ];
   });
@@ -157,10 +185,24 @@ export function findBotForThreadGroup(
   return bots.find((bot) => bot.id === id);
 }
 
+/**
+ * The captain whose crew this thread is in. The server puts a thread that an agent launches in the
+ * launching thread's group; threads from before the conversation belong to an earlier one.
+ */
+export function findCaptainOfCrewThread(
+  bots: readonly Bot[],
+  thread: Pick<EnvironmentThreadShell, "id" | "group" | "createdAt">,
+): Bot | undefined {
+  const bot = findBotForThreadGroup(bots, thread.group);
+  if (!bot?.home || bot.home.threadId === thread.id) return undefined;
+  return Date.parse(thread.createdAt) >= Date.parse(bot.home.openedAt) ? bot : undefined;
+}
+
 interface BotsStore extends PersistedBots {
   readonly editor: BotEditor | null;
-  createBot: (draft: BotDraft) => void;
+  createBot: (draft: BotDraft) => Bot;
   updateBot: (bot: Bot) => void;
+  setBotHome: (id: string, home: CaptainHome | null) => void;
   deleteBot: (id: string) => void;
   setEditor: (editor: BotEditor | null) => void;
 }
@@ -176,14 +218,17 @@ function readPersistedBots(): PersistedBots {
 export const useBotsStore = create<BotsStore>((set) => ({
   ...readPersistedBots(),
   editor: null,
-  createBot: (draft) =>
-    set((state) => ({
-      bots: [...state.bots, { ...draft, id: newBotId(draft.name) }],
-    })),
+  createBot: (draft) => {
+    const bot: Bot = { ...draft, id: newBotId(draft.name), home: null };
+    set((state) => ({ bots: [...state.bots, bot] }));
+    return bot;
+  },
   updateBot: (bot) =>
     set((state) => ({
       bots: state.bots.map((candidate) => (candidate.id === bot.id ? bot : candidate)),
     })),
+  setBotHome: (id, home) =>
+    set((state) => ({ bots: state.bots.map((bot) => (bot.id === id ? { ...bot, home } : bot)) })),
   deleteBot: (id) => set((state) => ({ bots: state.bots.filter((bot) => bot.id !== id) })),
   setEditor: (editor) => set({ editor }),
 }));

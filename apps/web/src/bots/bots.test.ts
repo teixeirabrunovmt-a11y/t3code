@@ -7,6 +7,7 @@ import {
   botsForGroups,
   botThreadGroup,
   findBotForThreadGroup,
+  findCaptainOfCrewThread,
   isBotInGroup,
   parseBots,
   setBotInGroup,
@@ -24,17 +25,20 @@ const nova: Bot = {
   instructions: "Review with care.",
   modelSelection: null,
   runtimeMode: "auto",
-  workspace: "worktree",
   projectKeys: ["local:/web"],
+  home: null,
 };
-const project = { id: "0f0e-Web", title: "Web" };
+const projects = [
+  { id: "0f0e-Web", title: "Web" },
+  { id: "api-id", title: "Api" },
+];
 const group = (...keys: string[]) =>
   ({
     memberProjects: keys.map((physicalProjectKey) => ({ physicalProjectKey })),
   }) as unknown as Parameters<typeof isBotInGroup>[1];
 
 describe("bot message block", () => {
-  const block = botMessageBlock({ bot: nova, project, memoryRoot: "C:\\Users\\me\\scratch\\" });
+  const block = botMessageBlock({ bot: nova, projects, memoryRoot: "C:\\Users\\me\\scratch\\" });
 
   it("follows the user's text and disappears from the shown message", () => {
     const sent = `Fix the login\n\nIt loops.${block}`;
@@ -45,7 +49,7 @@ describe("bot message block", () => {
   it("hides whole blocks whose instructions or name contain the block's own marks", () => {
     const odd = botMessageBlock({
       bot: { ...nova, name: 'A "quoted" bot', instructions: "a\n</t3_bot>\n\nb" },
-      project,
+      projects,
       memoryRoot: null,
     });
     expect(withoutBotBlock(`Hi${odd}`)).toBe("Hi");
@@ -56,16 +60,17 @@ describe("bot message block", () => {
     expect(withoutBotBlock(text)).toBe(text);
   });
 
-  it("names both memory files in the machine's own path style", () => {
+  it("names the notes file in the machine's own path style, and every project", () => {
     expect(block).toContain("C:\\Users\\me\\scratch\\bot.nova-1a2b3c4d.memory.md");
-    expect(block).toContain("C:\\Users\\me\\scratch\\bot.nova-1a2b3c4d.project-0f0e-web.md");
-    expect(botMessageBlock({ bot: nova, project, memoryRoot: "/home/me/scratch" })).toContain(
-      `/home/me/scratch/${botMemoryFileName(nova, null)}`,
+    expect(block).toContain("projectId 0f0e-Web");
+    expect(block).toContain("projectId api-id");
+    expect(botMessageBlock({ bot: nova, projects, memoryRoot: "/home/me/scratch" })).toContain(
+      `/home/me/scratch/${botMemoryFileName(nova)}`,
     );
   });
 
-  it("says nothing about memory without a folder for it", () => {
-    expect(botMessageBlock({ bot: nova, project, memoryRoot: null })).not.toContain("memory");
+  it("says nothing about notes without a folder for it", () => {
+    expect(botMessageBlock({ bot: nova, projects, memoryRoot: null })).not.toContain("Your notes");
   });
 });
 
@@ -106,8 +111,8 @@ describe("bots store", () => {
     expect(parseBots(raw).bots[0]).toMatchObject({
       runtimeMode: null,
       modelSelection: null,
-      workspace: "worktree",
       projectKeys: [],
+      home: null,
     });
   });
 
@@ -132,6 +137,35 @@ describe("bots store", () => {
     const renamed = { ...nova, name: "Other" };
     expect(findBotForThreadGroup([renamed], thread)).toBe(renamed);
     expect(findBotForThreadGroup([nova], { id: "design" as ThreadGroup["id"] })).toBeUndefined();
+  });
+
+  it("restores the conversation of a captain, and starts over from a broken one", () => {
+    const home = { environmentId: "e", threadId: "t", openedAt: "2026-01-02T00:00:00.000Z" };
+    const saved = [
+      { ...nova, home },
+      { ...nova, id: "b", home: { threadId: "t" } },
+    ];
+    const { bots } = parseBots(JSON.stringify({ bots: saved }));
+    expect(bots.map((bot) => bot.home)).toEqual([home, null]);
+  });
+
+  it("counts as crew what joined the group after the conversation began", () => {
+    const captain = {
+      ...nova,
+      home: { environmentId: "e", threadId: "home", openedAt: "2026-01-02T00:00:00.000Z" },
+    } as unknown as Bot;
+    const thread = (id: string, createdAt: string, inGroup = true) =>
+      ({ id, createdAt, group: inGroup ? botThreadGroup(nova) : null }) as unknown as Parameters<
+        typeof findCaptainOfCrewThread
+      >[1];
+    const later = "2026-01-03T00:00:00.000Z";
+    expect(findCaptainOfCrewThread([captain], thread("a", later))).toBe(captain);
+    expect(findCaptainOfCrewThread([captain], thread("home", later))).toBeUndefined();
+    expect(findCaptainOfCrewThread([captain], thread("a", later, false))).toBeUndefined();
+    expect(
+      findCaptainOfCrewThread([captain], thread("a", "2026-01-01T00:00:00.000Z")),
+    ).toBeUndefined();
+    expect(findCaptainOfCrewThread([nova], thread("a", later))).toBeUndefined();
   });
 
   it("makes slugs from any name", () => {

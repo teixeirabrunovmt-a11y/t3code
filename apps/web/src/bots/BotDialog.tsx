@@ -2,12 +2,14 @@ import type { EnvironmentId, ModelSelection, RuntimeMode } from "@t3tools/contra
 import { createModelSelection } from "@t3tools/shared/model";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages } from "gt-react";
+import { ChevronRightIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { ProviderModelPicker } from "../components/chat/ProviderModelPicker";
 import { runtimeModeConfig, runtimeModeOptions } from "../components/chat/runtimeModeConfig";
 import { TraitsPicker } from "../components/chat/TraitsPicker";
 import { Button } from "../components/ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../components/ui/collapsible";
 import {
   Dialog,
   DialogDescription,
@@ -190,7 +192,6 @@ function newBotDraft(bots: readonly Bot[], projectKeys: readonly string[]): BotD
     instructions: "",
     modelSelection: null,
     runtimeMode: null,
-    workspace: "worktree",
     projectKeys,
   };
 }
@@ -199,12 +200,15 @@ function newBotDraft(bots: readonly Bot[], projectKeys: readonly string[]): BotD
 export function BotDialog({
   editor,
   groups,
+  onCreated,
 }: {
   editor: Exclude<BotEditor, { kind: "memory" }>;
   groups: readonly SidebarProjectSnapshot[];
+  onCreated: (bot: Bot) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const threadGroupsEnabled = usePrimarySettings((settings) => settings.threadGroupsEnabled);
   const id = useId();
   const bots = useBotsStore((state) => state.bots);
   const setEditor = useBotsStore((state) => state.setEditor);
@@ -219,10 +223,7 @@ export function BotDialog({
   const name = draft.name.trim();
   const permissionLabel = (mode: RuntimeMode | null) =>
     mode === null ? gt`Project default` : m(runtimeModeConfig[mode].label);
-  const workspaceLabels = {
-    worktree: gt`A separate worktree for each thread`,
-    local: gt`The project folder`,
-  };
+  const isIncomplete = name === "" || (editor.kind === "create" && draft.projectKeys.length === 0);
   return (
     <Dialog
       open
@@ -236,19 +237,26 @@ export function BotDialog({
           onSubmit={(event) => {
             event.preventDefault();
             // A portalled picker's own form events bubble here through React.
-            if (event.target !== event.currentTarget || name === "") return;
-            if (editor.kind === "edit") updateBot({ ...draft, id: editor.botId, name });
-            else createBot({ ...draft, name });
+            if (event.target !== event.currentTarget || isIncomplete) return;
             setEditor(null);
+            if (editor.kind === "create") {
+              onCreated(createBot({ ...draft, name }));
+              return;
+            }
+            const current = bots.find((bot) => bot.id === editor.botId);
+            if (current) updateBot({ ...draft, id: current.id, home: current.home, name });
           }}
         >
           <DialogHeader>
-            <DialogTitle>{editor.kind === "edit" ? gt`Edit bot` : gt`New bot`}</DialogTitle>
+            <DialogTitle>{editor.kind === "edit" ? gt`Edit captain` : gt`New captain`}</DialogTitle>
             <DialogDescription>
               {editor.kind === "edit" ? (
-                <T>Changes apply to new threads. Open threads keep what they started with.</T>
+                <T>A conversation keeps the settings it started with. Notes apply right away.</T>
               ) : (
-                <T>A bot starts threads with its own instructions and memory.</T>
+                <T>
+                  A captain looks after work for you: it splits it into threads, checks them and
+                  reports back. You tell it what for in the chat.
+                </T>
               )}
             </DialogDescription>
           </DialogHeader>
@@ -257,75 +265,19 @@ export function BotDialog({
               <BotBadge bot={draft} size="xl" motion="lively" />
               <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <Label htmlFor={`${id}-name`}>{gt({
-                  context: "label, name of a bot",
+                  context: "label, name of a captain",
                 })`Name`}</Label>
                 <Input
                   id={`${id}-name`}
                   autoFocus
                   maxLength={40}
                   value={draft.name}
-                  placeholder={gt`Reviewer`}
+                  placeholder={gt`App caretaker`}
                   onChange={(event) => update({ name: event.target.value })}
                 />
               </div>
             </div>
             <MonkeyPicker value={draft.monkey} onPick={(monkey) => update({ monkey })} />
-            <div className="flex flex-col gap-2">
-              <Label htmlFor={`${id}-instructions`}>{gt`Instructions`}</Label>
-              <Textarea
-                id={`${id}-instructions`}
-                className="max-h-64 overflow-y-auto"
-                rows={6}
-                maxLength={20_000}
-                value={draft.instructions}
-                placeholder={gt`What this bot does, how it should work, and what it must not do`}
-                onChange={(event) => update({ instructions: event.target.value })}
-              />
-            </div>
-            <ModelField
-              value={draft.modelSelection}
-              onChange={(modelSelection) => update({ modelSelection })}
-            />
-            <div className="flex flex-col gap-2">
-              <Label htmlFor={`${id}-permission`}>{gt`Permissions`}</Label>
-              <Select
-                value={draft.runtimeMode ?? PROJECT_DEFAULT}
-                onValueChange={(value) =>
-                  update({ runtimeMode: runtimeModeOptions.find((mode) => mode === value) ?? null })
-                }
-              >
-                <SelectTrigger id={`${id}-permission`}>
-                  <SelectValue>{permissionLabel(draft.runtimeMode)}</SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  {[null, ...runtimeModeOptions].map((mode) => (
-                    <SelectItem key={mode ?? PROJECT_DEFAULT} value={mode ?? PROJECT_DEFAULT}>
-                      {permissionLabel(mode)}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor={`${id}-workspace`}>{gt`Works in`}</Label>
-              <Select
-                value={draft.workspace}
-                onValueChange={(value) =>
-                  update({ workspace: value === "local" ? "local" : "worktree" })
-                }
-              >
-                <SelectTrigger id={`${id}-workspace`}>
-                  <SelectValue>{workspaceLabels[draft.workspace]}</SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  <SelectItem value="worktree">{workspaceLabels.worktree}</SelectItem>
-                  <SelectItem value="local">{workspaceLabels.local}</SelectItem>
-                </SelectPopup>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                <T>Projects without Git always use the project folder.</T>
-              </p>
-            </div>
             <ProjectsField
               groups={groups}
               isChecked={(group) => isBotInGroup(draft, group)}
@@ -333,13 +285,74 @@ export function BotDialog({
                 setDraft((current) => setBotInGroup(current, group, !isBotInGroup(current, group)))
               }
             />
+            {threadGroupsEnabled ? null : (
+              <p className="text-sm text-muted-foreground">
+                <T>Turn on Thread groups in Settings, under Labs, to follow the crew.</T>
+              </p>
+            )}
+            <Collapsible>
+              <CollapsibleTrigger
+                render={<Button type="button" size="sm" variant="ghost" className="group -ml-2" />}
+              >
+                <ChevronRightIcon
+                  aria-hidden
+                  className="transition-transform group-data-panel-open:rotate-90"
+                />
+                <T>Advanced</T>
+              </CollapsibleTrigger>
+              <CollapsiblePanel>
+                <div className="flex flex-col gap-4 px-0.5 pt-2 pb-1">
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor={`${id}-instructions`}>{gt`Instructions`}</Label>
+                    <Textarea
+                      id={`${id}-instructions`}
+                      className="max-h-64 overflow-y-auto"
+                      rows={4}
+                      maxLength={20_000}
+                      value={draft.instructions}
+                      placeholder={gt`Rules that always hold. Leave empty to let the captain write its own.`}
+                      onChange={(event) => update({ instructions: event.target.value })}
+                    />
+                  </div>
+                  <ModelField
+                    value={draft.modelSelection}
+                    onChange={(modelSelection) => update({ modelSelection })}
+                  />
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor={`${id}-permission`}>{gt`Permissions`}</Label>
+                    <Select
+                      value={draft.runtimeMode ?? PROJECT_DEFAULT}
+                      onValueChange={(value) =>
+                        update({
+                          runtimeMode: runtimeModeOptions.find((mode) => mode === value) ?? null,
+                        })
+                      }
+                    >
+                      <SelectTrigger id={`${id}-permission`}>
+                        <SelectValue>{permissionLabel(draft.runtimeMode)}</SelectValue>
+                      </SelectTrigger>
+                      <SelectPopup>
+                        {[null, ...runtimeModeOptions].map((mode) => (
+                          <SelectItem key={mode ?? PROJECT_DEFAULT} value={mode ?? PROJECT_DEFAULT}>
+                            {permissionLabel(mode)}
+                          </SelectItem>
+                        ))}
+                      </SelectPopup>
+                    </Select>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    <T>The crew uses the same model and permissions.</T>
+                  </p>
+                </div>
+              </CollapsiblePanel>
+            </Collapsible>
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setEditor(null)}>
               <T context="button, closes a dialog without saving">Cancel</T>
             </Button>
-            <Button type="submit" disabled={name === ""}>
-              {editor.kind === "edit" ? gt`Save` : gt`Create bot`}
+            <Button type="submit" disabled={isIncomplete}>
+              {editor.kind === "edit" ? gt`Save` : gt`Create and talk`}
             </Button>
           </DialogFooter>
         </form>
