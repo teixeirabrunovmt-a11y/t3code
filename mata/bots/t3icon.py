@@ -35,7 +35,7 @@ def back(scene):
 def finish(rgb,scene):
     im=Image.fromarray((np.clip(rgb,0,1)*255).astype('uint8')).convert('RGBA'); k=Image.new('L',im.size); mg=int(M*(.03 if scene else 0))
     ImageDraw.Draw(k).rounded_rectangle((mg,mg,M-mg-1,M-mg-1),int(M*.225),fill=255); im.putalpha(k); return im.resize((1024,1024),Image.LANCZOS)
-def make(kind,scene=True):
+def make(kind,scene=True,back=back,lights=True):
     m=glyph(.74 if scene else .84); a=m/255.; b=back(scene)
     sh=cv2.GaussianBlur(cv2.warpAffine(a,np.float32([[1,0,0],[0,1,M*.018]]),(M,M)),(0,0),M*.02); b=b*(1-.62*sh[...,None])
     if kind=='paisagem':
@@ -59,7 +59,7 @@ def make(kind,scene=True):
             cv2.fillPoly(f,[t.astype(np.int32)],tuple(float(z) for z in np.clip(base*rng.uniform(.78,1.12),0,1)))
     e=cv2.GaussianBlur(a,(0,0),M*.002); top=np.clip(a-cv2.warpAffine(a,np.float32([[1,0,0],[0,1,M*.006]]),(M,M)),0,1)
     f=f+top[...,None]*.25; rgb=b*(1-a[...,None])+f*a[...,None]
-    if scene:
+    if scene and lights:
         for x,y,s in((.17,.80,1),(.83,.74,.8),(.70,.86,.7),(.30,.88,.6)):
             d=(xx-x)**2+(yy-y)**2; rgb+=(np.exp(-d/.0011)*.45*s)[...,None]*C('#f0b84a')+(np.exp(-d/.00004)*s)[...,None]*C('#ffe9b0')
     return finish(rgb,scene)
