@@ -16,6 +16,7 @@ export function SidebarPageButton({
   openLabel,
   closeLabel,
   count = 0,
+  badge = null,
 }: {
   to: "/tasks" | "/notes";
   keyCode: string;
@@ -24,6 +25,7 @@ export function SidebarPageButton({
   openLabel: string;
   closeLabel: string;
   count?: number;
+  badge?: ReactNode;
 }) {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
@@ -63,6 +65,7 @@ export function SidebarPageButton({
       {icon}
       {/* Two pages share a row: in a narrow sidebar only their icons and counts fit. */}
       <span className="min-w-0 flex-1 truncate @max-[13.5rem]/pages:sr-only">{name}</span>
+      {badge}
       {count > 0 ? <span className="text-xs tabular-nums">{count}</span> : null}
     </SharedTooltipTrigger>
   );

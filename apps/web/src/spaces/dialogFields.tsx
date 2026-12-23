@@ -1,9 +1,10 @@
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import { T, useGT, useMessages } from "gt-react";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, FolderPlusIcon } from "lucide-react";
 import { useId } from "react";
 
 import { ProjectFavicon } from "../components/ProjectFavicon";
+import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
 import { cn } from "../lib/utils";
 import { PROJECT_ICON_COLORS } from "../projectIconColors";
@@ -56,10 +57,12 @@ export function ProjectsField({
   groups,
   isChecked,
   onToggle,
+  onAddProject,
 }: {
   groups: readonly SidebarProjectSnapshot[];
   isChecked: (group: SidebarProjectSnapshot) => boolean;
   onToggle: (group: SidebarProjectSnapshot) => void;
+  onAddProject?: () => void;
 }) {
   return (
     <fieldset>
@@ -88,6 +91,12 @@ export function ProjectsField({
           ))}
         </div>
       )}
+      {onAddProject ? (
+        <Button type="button" size="sm" variant="outline" className="mt-2" onClick={onAddProject}>
+          <FolderPlusIcon aria-hidden />
+          <T>Add project</T>
+        </Button>
+      ) : null}
     </fieldset>
   );
 }

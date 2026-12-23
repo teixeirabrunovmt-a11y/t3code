@@ -230,6 +230,42 @@ it("shows only threads that need the user, from every space, until they move on"
   expect(useSpacesStore.getState().activeSpaceId).toBe("work");
 });
 
+it("spins while a thread works and counts the ones that finished, per space", async () => {
+  using _setUp = setUp();
+  const runtime = (status: "running" | "idle") => ({
+    ...thread(web),
+    runtime: { ...thread(web).runtime!, status },
+  });
+  const done = {
+    ...thread(garden),
+    latestRun: {
+      ...thread(garden).latestRun!,
+      status: "completed" as const,
+      completedAt: "2026-01-02T00:00:00.000Z",
+    },
+    lastVisitedAt: "2026-01-01T00:00:00.000Z",
+  };
+  vi.mocked(useQuietThreadShells).mockReturnValue([runtime("running"), done]);
+  await using screen = await renderSidebar();
+  const bar = screen.getByRole("group", { name: "Spaces" });
+  await expect.element(bar.getByRole("button", { name: "Work working" })).toBeVisible();
+  await expect.element(bar.getByRole("button", { name: "Personal 1 done" })).toBeVisible();
+  // Every project here is in a space, so All projects repeats nothing.
+  await expect
+    .element(bar.getByRole("button", { name: "All projects", exact: true }))
+    .toBeVisible();
+
+  // A turn parked on background work is not working.
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    runtime("idle"),
+    { ...done, lastVisitedAt: "2026-01-03T00:00:00.000Z" },
+  ]);
+  await screen.rerender(tree({ observedKey: null, pendingKey: null }));
+  await expect.element(bar.getByRole("button", { name: "Work", exact: true })).toBeVisible();
+  await expect.element(bar.getByRole("button", { name: "Personal", exact: true })).toBeVisible();
+  expect(bar.element().querySelector("[data-signal]")).toBeNull();
+});
+
 it("says so when nothing needs the user", async () => {
   using _setUp = setUp();
   await using screen = await render(tree({ observedKey: null, pendingKey: null }));

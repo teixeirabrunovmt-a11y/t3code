@@ -301,10 +301,12 @@ import { suggestAppAccessForRemote } from "./sourceControlAppAccessToast";
 import { ComposerHandleContext, useComposerHandleContext } from "../composerHandleContext";
 import type { ChatComposerHandle } from "./chat/ChatComposer";
 import {
+  derivePhysicalProjectKey,
   isPickableProjectMember,
   pickableProjectGroups,
 } from "@t3tools/client-runtime/state/project-grouping";
 import { buildSidebarProjectPickerEntries } from "../sidebarProjectGrouping";
+import { selectActiveSpace, useSpacesStore } from "../spaces/spacesStore";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { readPullRequestListPreferences } from "~/components/pullRequest/pullRequestListPreferences";
 import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
@@ -695,6 +697,7 @@ function OpenCommandPaletteDialog(props: {
     const draftId = addProjectDraftId;
     const request = Symbol();
     latestProjectOpen.set(draftId, request);
+    const spaceId = selectActiveSpace(useSpacesStore.getState())?.id ?? null;
     let draftProjectChanged = false;
     const assignment =
       draftId === null ? null : useComposerDraftStore.getState().getDraftSession(draftId);
@@ -710,6 +713,11 @@ function OpenCommandPaletteDialog(props: {
           });
     return {
       pathname: router.latestLocation.pathname,
+      /** The project joins the space it was added from, or that space would hide it. */
+      joinSpace: (project: Pick<EnvironmentProject, "environmentId" | "workspaceRoot">) => {
+        if (spaceId === null) return;
+        useSpacesStore.getState().addProjectToSpace(spaceId, derivePhysicalProjectKey(project));
+      },
       claim: () => {
         latestProjectOpen.set(draftId, request);
       },
@@ -757,6 +765,10 @@ function OpenCommandPaletteDialog(props: {
     created: Project,
     projectOpen: ReturnType<typeof captureProjectOpen>,
   ): Promise<void> => {
+    projectOpen.joinSpace({
+      environmentId: projectRef.environmentId,
+      workspaceRoot: created.workspaceRoot,
+    });
     // Project defaults read the synced record, but a lagging shell must not strand the draft.
     const project =
       addProjectDraftId === null
@@ -2461,6 +2473,10 @@ function OpenCommandPaletteDialog(props: {
           reportProjectFailure(gt`Failed to unarchive project`, result, messages),
         );
       }
+      const space = selectActiveSpace(useSpacesStore.getState());
+      if (space) {
+        useSpacesStore.getState().addProjectToSpace(space.id, derivePhysicalProjectKey(existing));
+      }
       if (await moveDraftToAddedProject(existing, router.latestLocation.pathname)) {
         closeProjectView();
         return;
@@ -2657,7 +2673,10 @@ function OpenCommandPaletteDialog(props: {
           name: newProjectName,
           publishTo: newProjectPublishes ? newProjectPublishTarget : null,
         },
-        (projectRef, project) => openSyncedProject(projectRef, project, projectOpen),
+        (projectRef, project) => {
+          projectOpen.joinSpace(project);
+          return openSyncedProject(projectRef, project, projectOpen);
+        },
       ),
     );
     newProjectSubmittingRef.current = false;
@@ -2881,6 +2900,7 @@ function OpenCommandPaletteDialog(props: {
       projectRef,
       addProjectDraftId === null ? 3_000 : 6_000,
     ).catch(() => null);
+    if (project !== null) projectOpen.joinSpace(project);
     const paletteAfterSync = useCommandPaletteStore.getState();
     if (paletteAfterSync.open || paletteAfterSync.session !== paletteAtStart.session) return;
     const navigationResult = await settlePromise(() =>

@@ -1,19 +1,12 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
-import {
-  effectiveSnoozed,
-  isThreadWokeUnseen,
-  threadWokeAt,
-} from "@t3tools/client-runtime/state/thread-settled";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { useState } from "react";
 
-import {
-  resolveSidebarFolderDot,
-  resolveThreadLastVisitedAt,
-  useSnoozeWakeClock,
-} from "../components/Sidebar.logic";
+import { resolveThreadLastVisitedAt, useSnoozeWakeClock } from "../components/Sidebar.logic";
 import { useUiStateStore } from "../uiStateStore";
+import { threadSignal, type ThreadSignalEntry } from "./threadSignal";
 
 function threadKey(thread: Pick<EnvironmentThreadShell, "environmentId" | "id">): string {
   return scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
@@ -39,32 +32,27 @@ export function openThreads(input: {
     }));
 }
 
-/** Waiting on the user, failed or finished unseen, or back from a snooze. */
-function needsAttention(thread: ReturnType<typeof openThreads>[number]): boolean {
-  const dot = resolveSidebarFolderDot([thread]);
-  return (
-    (dot !== null && dot !== "working") ||
-    isThreadWokeUnseen({
-      wokeAt: threadWokeAt(thread, { now: new Date().toISOString() }),
-      settled: false,
-      lastVisitedAt: thread.lastVisitedAt,
-      latestRunCompletedAt: thread.latestRun?.completedAt ?? null,
-    })
-  );
-}
-
-function resolveInboxKeys(input: {
-  readonly threads: readonly EnvironmentThreadShell[];
-  readonly delegatedUnderParent: ReadonlySet<string>;
-  readonly lastVisitedAtById: Readonly<Record<string, string>>;
+type SignalInput = Parameters<typeof openThreads>[0] & {
   /** Recomputes when a snooze ends, which changes no thread. */
   readonly snoozeClock: number;
-}) {
-  const open = openThreads(input);
-  return {
-    open: new Set(open.map(threadKey)),
-    attention: open.filter(needsAttention).map(threadKey),
-  };
+};
+
+function resolveThreadSignals(input: SignalInput): readonly ThreadSignalEntry[] {
+  const now = new Date().toISOString();
+  return openThreads(input).map((thread) => ({
+    key: threadKey(thread),
+    projectKey: `${thread.environmentId}:${thread.projectId}`,
+    signal: threadSignal(thread, now),
+  }));
+}
+
+/** What each open thread tells the user right now. */
+export function useThreadSignals(
+  input: Pick<SignalInput, "threads" | "delegatedUnderParent">,
+): readonly ThreadSignalEntry[] {
+  const lastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const snoozeClock = useSnoozeWakeClock(input.threads);
+  return resolveThreadSignals({ ...input, lastVisitedAtById, snoozeClock });
 }
 
 /**
@@ -73,19 +61,13 @@ function resolveInboxKeys(input: {
  */
 export function useInbox(input: {
   readonly active: boolean;
-  readonly threads: readonly EnvironmentThreadShell[];
-  readonly delegatedUnderParent: ReadonlySet<string>;
+  readonly signals: readonly ThreadSignalEntry[];
   readonly routeThreadKey: string | null;
 }): { readonly count: number; readonly keys: ReadonlySet<string> } {
-  const { active, threads, delegatedUnderParent, routeThreadKey } = input;
-  const lastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const snoozeClock = useSnoozeWakeClock(threads);
-  const { open, attention } = resolveInboxKeys({
-    threads,
-    delegatedUnderParent,
-    lastVisitedAtById,
-    snoozeClock,
-  });
+  const { active, signals, routeThreadKey } = input;
+  const attention = signals
+    .filter(({ signal }) => signal !== null && signal !== "working")
+    .map(({ key }) => key);
   // The visit can land in the same render as the route, so the previous list decides too.
   const attentionKey = attention.join("\n");
   const [previousKey, setPreviousKey] = useState(attentionKey);
@@ -101,6 +83,6 @@ export function useInbox(input: {
       : null;
   if (nextHeldKey !== heldKey) setHeldKey(nextHeldKey);
   const keys = new Set(attention);
-  if (nextHeldKey !== null && open.has(nextHeldKey)) keys.add(nextHeldKey);
+  if (nextHeldKey !== null && signals.some(({ key }) => key === nextHeldKey)) keys.add(nextHeldKey);
   return { count: attention.length, keys };
 }

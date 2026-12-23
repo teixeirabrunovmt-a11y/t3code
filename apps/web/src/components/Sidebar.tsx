@@ -134,7 +134,7 @@ import { BotsSection } from "../bots/BotsSection";
 import { isBotInGroup, setBotInGroup, useBotsStore, type Bot } from "../bots/botsStore";
 import { openBotThread } from "../bots/openBotThread";
 import { InboxButton } from "../spaces/InboxButton";
-import { useInbox } from "../spaces/inbox";
+import { useInbox, useThreadSignals } from "../spaces/inbox";
 import { SpacesBar } from "../spaces/SpacesBar";
 import { addTaskToThreadDraft } from "../tasks/sendTask";
 import { threadTaskDropHandlers } from "../tasks/taskDrop";
@@ -1281,10 +1281,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeThreadRef === null
       ? null
       : scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads));
+  const threadSignals = useThreadSignals({ threads, delegatedUnderParent });
   const inbox = useInbox({
     active: inboxOpen,
-    threads,
-    delegatedUnderParent,
+    signals: threadSignals,
     routeThreadKey: routeRowThreadKey,
   });
   // Search still covers every thread.
@@ -3949,6 +3949,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 groups={projectGroups}
                 spaceGroups={spaceGroups}
                 activeSpaceId={activeSpaceId}
+                signals={threadSignals}
               />
               <NotesButton />
             </div>
@@ -4153,6 +4154,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
                   >
                     <T>Choose projects</T>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openAddProjectCommandPalette}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                  >
+                    <PlusIcon className="-mx-0.5 size-3" />
+                    <T>Add project</T>
                   </button>
                 </>
               ) : scopedProjectGroups.length > 0 ? (
@@ -4681,12 +4690,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
-      <SpacesBar
-        groups={projectGroups}
-        threads={threads}
-        delegatedUnderParent={delegatedUnderParent}
-        onSelectSpace={selectSpace}
-      />
+      <SpacesBar groups={projectGroups} signals={threadSignals} onSelectSpace={selectSpace} />
       <SidebarChromeFooter isElectron={isElectron} />
     </SidebarFolderDrop>
   );

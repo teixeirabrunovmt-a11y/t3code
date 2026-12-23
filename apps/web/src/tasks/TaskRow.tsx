@@ -6,6 +6,7 @@ import {
   CirclePlayIcon,
   EllipsisIcon,
   FolderInputIcon,
+  LoaderIcon,
   MessageSquarePlusIcon,
   MessagesSquareIcon,
   PencilIcon,
@@ -35,6 +36,7 @@ import { readLocalApi } from "../localApi";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
 import { openThreads } from "../spaces/inbox";
 import { scopedKeysOfGroups } from "../spaces/spacesStore";
+import type { ThreadSignal } from "../spaces/threadSignal";
 import { useDelegatedUnderParent, useVisibleThreadShells } from "../state/entities";
 import { useUiStateStore } from "../uiStateStore";
 import { groupProjectKey } from "./ProjectSelect";
@@ -259,11 +261,42 @@ function StartButton({
   );
 }
 
+function TaskSignalBadge({ signal }: { signal: ThreadSignal }) {
+  switch (signal) {
+    case "working":
+      return (
+        <Badge size="sm" variant="info">
+          <LoaderIcon aria-hidden className="motion-safe:animate-signal-orbit" />
+          <T>Working</T>
+        </Badge>
+      );
+    case "done":
+      return (
+        <Badge size="sm" variant="success">
+          <T>Ready to review</T>
+        </Badge>
+      );
+    case "failed":
+      return (
+        <Badge size="sm" variant="error">
+          <T>Failed</T>
+        </Badge>
+      );
+    case "attention":
+      return (
+        <Badge size="sm" variant="warning">
+          <T>Needs you</T>
+        </Badge>
+      );
+  }
+}
+
 export function TaskRow({
   task,
   group,
   groups,
   spaceName,
+  signal,
   actions,
 }: {
   task: Task;
@@ -272,6 +305,8 @@ export function TaskRow({
   groups: readonly SidebarProjectSnapshot[];
   /** The space of a task without a project, while every space is listed. */
   spaceName: string | null;
+  /** What the task's thread is telling the user. */
+  signal: ThreadSignal | null;
   actions: TaskActions;
 }) {
   const gt = useGT();
@@ -311,7 +346,9 @@ export function TaskRow({
       {spaceName !== null ? (
         <span className="max-w-32 truncate text-xs text-muted-foreground">{spaceName}</span>
       ) : null}
-      {task.status === "doing" ? (
+      {!done && signal !== null ? (
+        <TaskSignalBadge signal={signal} />
+      ) : task.status === "doing" ? (
         <Badge size="sm" variant="secondary">
           <T>In progress</T>
         </Badge>

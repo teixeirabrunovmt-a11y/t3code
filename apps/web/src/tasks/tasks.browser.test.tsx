@@ -2,6 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
   ORCHESTRATION_V2_WS_METHODS,
+  ThreadId,
   type OrchestrationV2ThreadLaunchInput,
 } from "@t3tools/contracts";
 import type * as Context from "effect/Context";
@@ -24,6 +25,7 @@ import {
   PROJECT_ID,
   threadWithHistory,
   type FakeDriver,
+  type FakeThread,
 } from "../../test/fakeEnvironment";
 import { render } from "../../test/render";
 import { useSpacesStore } from "../spaces/spacesStore";
@@ -41,9 +43,9 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
 
 const THREAD_PATH = `/${ENVIRONMENT_ID}/thread-first`;
 
-async function openApp(path = THREAD_PATH) {
+async function openApp(path = THREAD_PATH, change = (thread: FakeThread) => thread) {
   await page.viewport(1280, 900);
-  const thread = threadWithHistory("thread-first", 1);
+  const thread = change(threadWithHistory("thread-first", 1));
   const environment = installFakeEnvironment([thread], {
     providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
     acceptCommands: true,
@@ -189,4 +191,42 @@ it("shows one space at a time and brings a finished task back", async () => {
   expect(useTasksStore.getState().tasks[1]!.status).toBe("done");
   await box.click();
   expect(useTasksStore.getState().tasks[1]!.status).toBe("todo");
+});
+
+it("tells when a task's thread needs the user", async () => {
+  await using _app = await openApp("/tasks", (thread) => ({ ...thread, woke: true }));
+  const { createTask, markTasksSent } = useTasksStore.getState();
+  createTask({ title: "Fix the login", notes: "", projectKey: null, spaceId: null });
+  markTasksSent(new Set([useTasksStore.getState().tasks[0]!.id]), {
+    environmentId: ENVIRONMENT_ID,
+    threadId: ThreadId.make("thread-first"),
+  });
+  await expect.element(page.getByText("Needs you")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Tasks 1 needs you/ })).toBeVisible();
+});
+
+it("creates a project from a new space and lists it there", async () => {
+  using _create = answerRpc("projects.mutate", (project: { projectId: string }) =>
+    Effect.succeed({ ...project, id: project.projectId, workspaceRoot: "/workspace/side" }),
+  );
+  await using _app = await openApp();
+  await page.getByRole("button", { name: "New space" }).click();
+  await page.getByRole("button", { name: "Add project" }).click();
+  // Without a name there is no space to add it to.
+  await expect.element(page.getByRole("dialog", { name: "New space" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Name" }).fill("Side");
+  await page.getByRole("button", { name: "Add project" }).click();
+  await expect.element(page.getByRole("dialog", { name: "New space" })).not.toBeInTheDocument();
+  const palette = document.querySelector("[data-command-palette]");
+  expect(palette).not.toBeNull();
+  await vi.waitFor(() => expect(palette!.contains(document.activeElement)).toBe(true));
+  await page.getByText("Local folder", { exact: true }).click();
+  await page.getByRole("combobox").fill("/workspace/side");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() =>
+    expect(useSpacesStore.getState().spaces.at(-1)).toMatchObject({
+      name: "Side",
+      projectKeys: [`${ENVIRONMENT_ID}:/workspace/side`],
+    }),
+  );
 });

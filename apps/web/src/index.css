@@ -242,6 +242,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
      compositor updates discrete frames instead of every vsync. */
   --animate-status-pulse: status-pulse 2s infinite;
   --animate-status-ping: status-ping 2s infinite;
+  --animate-signal-orbit: signal-orbit 1.6s steps(32) infinite;
+  --animate-signal-pop: signal-pop 420ms cubic-bezier(0.22, 1, 0.36, 1);
   /* Stash pulses hold a highlight for 1.2s; the row then eases back over 200ms, the count snaps.
      The row alternates two identical keyframes so each stash restarts it without a remount. */
   --animate-stash-pulse-row: stash-pulse-row 1400ms;
@@ -392,6 +394,21 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     from {
       opacity: 0;
       scale: 1 0.2;
+    }
+  }
+  @keyframes signal-orbit {
+    to {
+      rotate: 360deg;
+    }
+  }
+  @keyframes signal-pop {
+    from {
+      opacity: 0;
+      scale: 0.4;
+    }
+    55% {
+      opacity: 1;
+      scale: 1.18;
     }
   }
   @keyframes status-ping {

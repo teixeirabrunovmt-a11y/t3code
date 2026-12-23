@@ -1,11 +1,8 @@
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { useGT, useMessages } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { memo, useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import { contextMenuSourceOf } from "../contextMenuSource";
-import { resolveSidebarFolderDot } from "../components/Sidebar.logic";
-import { FOLDER_DOT_CLASS_NAME, FOLDER_DOT_LABEL } from "../components/sidebar/folderDot";
 import { Button } from "../components/ui/button";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { useStableCallback } from "../hooks/useStableCallback";
@@ -13,9 +10,8 @@ import { isTerminalFocused } from "../lib/terminalFocus";
 import { cn } from "../lib/utils";
 import { readLocalApi } from "../localApi";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
-import { useUiStateStore } from "../uiStateStore";
-import { openThreads } from "./inbox";
-import { SpaceBadge } from "./SpaceBadge";
+import { SignalCount, WorkingRing } from "./SignalMarks";
+import { nameBesideMark, SpaceBadge } from "./SpaceBadge";
 import { SpaceDialog } from "./SpaceDialog";
 import {
   adjacentSpaceId,
@@ -24,33 +20,42 @@ import {
   useSpacesStore,
   type Space,
 } from "./spacesStore";
-
-type SpaceDot = ReturnType<typeof resolveSidebarFolderDot>;
+import {
+  SIGNAL_LABEL,
+  summarizeSignals,
+  type SignalSummary,
+  type ThreadSignalEntry,
+} from "./threadSignal";
 
 const SWIPE_DISTANCE = 60;
 /** Trackpads keep sending wheel events after the fingers lift; one swipe moves one space. */
 const SWIPE_QUIET_MS = 160;
 
-/** The most urgent status among each space's open threads, keyed by space id (`null` is all). */
-function resolveSpaceDots(input: {
-  readonly spaces: readonly Space[];
-  readonly groups: readonly SidebarProjectSnapshot[];
-  readonly threads: readonly EnvironmentThreadShell[];
-  readonly delegatedUnderParent: ReadonlySet<string>;
-  readonly lastVisitedAtById: Readonly<Record<string, string>>;
-}): ReadonlyMap<string | null, SpaceDot> {
-  const open = openThreads(input);
-  const dots = new Map<string | null, SpaceDot>([[null, resolveSidebarFolderDot(open)]]);
-  for (const space of input.spaces) {
-    const keys = scopedKeysOfGroups(groupsInSpace(input.groups, space));
-    dots.set(
+/** What each space's threads tell, keyed by space id; `null` has the threads in no space. */
+function summarizeSpaces(
+  spaces: readonly Space[],
+  groups: readonly SidebarProjectSnapshot[],
+  signals: readonly ThreadSignalEntry[],
+): ReadonlyMap<string | null, SignalSummary> {
+  const listed = new Set<string>();
+  const summaries = new Map<string | null, SignalSummary>();
+  for (const space of spaces) {
+    const keys = scopedKeysOfGroups(groupsInSpace(groups, space));
+    for (const key of keys) listed.add(key);
+    summaries.set(
       space.id,
-      resolveSidebarFolderDot(
-        open.filter((thread) => keys.has(`${thread.environmentId}:${thread.projectId}`)),
+      summarizeSignals(
+        signals.filter((entry) => keys.has(entry.projectKey)).map((entry) => entry.signal),
       ),
     );
   }
-  return dots;
+  summaries.set(
+    null,
+    summarizeSignals(
+      signals.filter((entry) => !listed.has(entry.projectKey)).map((entry) => entry.signal),
+    ),
+  );
+  return summaries;
 }
 
 function SpaceButton(props: {
@@ -58,36 +63,41 @@ function SpaceButton(props: {
   label: string;
   shortcut: string | null;
   active: boolean;
-  dot: SpaceDot;
+  summary: SignalSummary | undefined;
   onSelect: () => void;
   onContextMenu?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
 }) {
   const m = useMessages();
+  const { space, active, summary } = props;
+  const shownName = space === null ? "" : nameBesideMark(props.label);
   return (
     <SharedTooltipTrigger
       render={
         <button
           type="button"
-          aria-pressed={props.active}
+          aria-pressed={active}
           onClick={props.onSelect}
           onContextMenu={props.onContextMenu}
-          className="relative cursor-pointer rounded-full outline-none hover:brightness-110 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className={cn(
+            "flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-full text-xs font-medium outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            shownName === "" ? "px-0.5" : "pr-2.5 pl-0.5",
+            active
+              ? "bg-sidebar-row-active text-sidebar-foreground"
+              : "text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+          )}
         />
       }
       label={props.shortcut === null ? props.label : `${props.label} (${props.shortcut})`}
     >
-      <SpaceBadge space={props.space} active={props.active} />
-      <span className="sr-only">{props.label}</span>
-      {props.dot !== null && !props.active ? (
-        <span
-          className={cn(
-            "absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-sidebar",
-            FOLDER_DOT_CLASS_NAME[props.dot],
-          )}
-        >
-          <span className="sr-only">{m(FOLDER_DOT_LABEL[props.dot])}</span>
-        </span>
-      ) : null}
+      <span className="relative shrink-0">
+        <SpaceBadge space={space} active={active} />
+        {summary?.working ? <WorkingRing /> : null}
+      </span>
+      <span className={shownName === "" ? "sr-only" : "max-w-28 truncate"}>
+        {shownName || props.label}
+      </span>
+      {summary?.working ? <span className="sr-only">{m(SIGNAL_LABEL.working)}</span> : null}
+      {summary ? <SignalCount summary={summary} /> : null}
     </SharedTooltipTrigger>
   );
 }
@@ -102,13 +112,11 @@ function animateSpaceName(pill: HTMLElement | null) {
 /** Switches the sidebar between spaces: named sets of projects. */
 export const SpacesBar = memo(function SpacesBar({
   groups,
-  threads,
-  delegatedUnderParent,
+  signals,
   onSelectSpace,
 }: {
   groups: readonly SidebarProjectSnapshot[];
-  threads: readonly EnvironmentThreadShell[];
-  delegatedUnderParent: ReadonlySet<string>;
+  signals: readonly ThreadSignalEntry[];
   onSelectSpace: (id: string | null) => void;
 }) {
   const gt = useGT();
@@ -119,19 +127,12 @@ export const SpacesBar = memo(function SpacesBar({
   const setEditor = useSpacesStore((state) => state.setEditor);
   const moveSpace = useSpacesStore((state) => state.moveSpace);
   const deleteSpace = useSpacesStore((state) => state.deleteSpace);
-  const lastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   // Counts switches, so each one restarts the name's animation and the first render shows none.
   const [announced, setAnnounced] = useState({ id: activeSpaceId, count: 0 });
   if (announced.id !== activeSpaceId) {
     setAnnounced({ id: activeSpaceId, count: announced.count + 1 });
   }
-  const dots = resolveSpaceDots({
-    spaces,
-    groups,
-    threads,
-    delegatedUnderParent,
-    lastVisitedAtById,
-  });
+  const summaries = summarizeSpaces(spaces, groups, signals);
   const activeSpace = spaces.find((space) => space.id === activeSpaceId) ?? null;
   const allLabel = gt`All projects`;
 
@@ -210,7 +211,7 @@ export const SpacesBar = memo(function SpacesBar({
       ref={attachSwipe}
       role="group"
       aria-label={gt`Spaces`}
-      className="relative flex shrink-0 flex-wrap items-center gap-2 px-(--sidebar-content-inset) pt-2 pb-1"
+      className="relative flex shrink-0 flex-wrap items-center gap-1 px-(--sidebar-content-inset) pt-2 pb-1"
     >
       {announced.count > 0 ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-full z-20 mb-40 flex justify-center px-4">
@@ -229,7 +230,7 @@ export const SpacesBar = memo(function SpacesBar({
         label={allLabel}
         shortcut={spaces.length > 0 ? "Alt+0" : null}
         active={activeSpace === null && !inboxOpen}
-        dot={dots.get(null) ?? null}
+        summary={summaries.get(null)}
         onSelect={() => onSelectSpace(null)}
       />
       {spaces.map((space, index) => (
@@ -239,7 +240,7 @@ export const SpacesBar = memo(function SpacesBar({
           label={space.name}
           shortcut={index < 9 ? `Alt+${index + 1}` : null}
           active={space === activeSpace && !inboxOpen}
-          dot={dots.get(space.id) ?? null}
+          summary={summaries.get(space.id)}
           onSelect={() => onSelectSpace(space.id)}
           onContextMenu={(event) => void showSpaceMenu(space, event)}
         />
@@ -262,6 +263,7 @@ export const SpacesBar = memo(function SpacesBar({
           key={editor.kind === "edit" ? editor.spaceId : "create"}
           editor={editor}
           groups={groups}
+          onSelectSpace={onSelectSpace}
         />
       ) : null}
     </div>

@@ -1,6 +1,7 @@
 import { T, useGT } from "gt-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
+import { openCommandPalette } from "../commandPaletteBus";
 import { Button } from "../components/ui/button";
 import {
   Dialog,
@@ -28,9 +29,11 @@ import {
 export function SpaceDialog({
   editor,
   groups,
+  onSelectSpace,
 }: {
   editor: SpaceEditor;
   groups: readonly SidebarProjectSnapshot[];
+  onSelectSpace: (id: string) => void;
 }) {
   const gt = useGT();
   const id = useId();
@@ -52,6 +55,22 @@ export function SpaceDialog({
       },
   );
   const name = draft.name.trim();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const save = () => {
+    if (editor.kind === "edit") updateSpace({ ...draft, name });
+    else createSpace({ name, color: draft.color, projectKeys: draft.projectKeys });
+    setEditor(null);
+  };
+  const saveAndAddProject = () => {
+    if (name === "") {
+      nameRef.current?.reportValidity();
+      return;
+    }
+    save();
+    // A new project joins the active space; creating a space already enters it.
+    if (editor.kind === "edit") onSelectSpace(editor.spaceId);
+    openCommandPalette({ open: "add-project" });
+  };
   return (
     <Dialog
       open
@@ -64,10 +83,7 @@ export function SpaceDialog({
           className="flex min-h-0 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            if (name === "") return;
-            if (editor.kind === "edit") updateSpace({ ...draft, name });
-            else createSpace({ name, color: draft.color, projectKeys: draft.projectKeys });
-            setEditor(null);
+            if (name !== "") save();
           }}
         >
           <DialogHeader>
@@ -83,7 +99,9 @@ export function SpaceDialog({
               })`Name`}</Label>
               <Input
                 id={`${id}-name`}
+                ref={nameRef}
                 autoFocus
+                required
                 maxLength={40}
                 value={draft.name}
                 placeholder={gt`Work, Personal, or start with an emoji`}
@@ -101,6 +119,7 @@ export function SpaceDialog({
               groups={groups}
               isChecked={(group) => isGroupInSpace(group, draft)}
               onToggle={(group) => setDraft((current) => toggleGroupInSpace(current, group))}
+              onAddProject={saveAndAddProject}
             />
           </DialogPanel>
           <DialogFooter>

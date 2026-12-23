@@ -143,6 +143,8 @@ interface SpacesStore extends PersistedSpaces {
   setActiveSpace: (id: string | null) => void;
   createSpace: (draft: SpaceDraft) => void;
   updateSpace: (space: Space) => void;
+  /** Lists a project the user just added in the space they added it from. */
+  addProjectToSpace: (spaceId: string, projectKey: string) => void;
   deleteSpace: (id: string) => void;
   moveSpace: (id: string, step: 1 | -1) => void;
   setEditor: (editor: SpaceEditor | null) => void;
@@ -171,6 +173,14 @@ export const useSpacesStore = create<SpacesStore>((set) => ({
   updateSpace: (space) =>
     set((state) => ({
       spaces: state.spaces.map((candidate) => (candidate.id === space.id ? space : candidate)),
+    })),
+  addProjectToSpace: (spaceId, projectKey) =>
+    set((state) => ({
+      spaces: state.spaces.map((space) =>
+        space.id === spaceId && !space.projectKeys.includes(projectKey)
+          ? { ...space, projectKeys: [...space.projectKeys, projectKey] }
+          : space,
+      ),
     })),
   deleteSpace: (id) =>
     set((state) => ({

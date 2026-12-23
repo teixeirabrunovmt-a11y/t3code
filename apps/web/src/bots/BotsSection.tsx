@@ -3,8 +3,6 @@ import { useGT, useMessages } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { memo, type MouseEvent as ReactMouseEvent } from "react";
 
-import { resolveSidebarFolderDot } from "../components/Sidebar.logic";
-import { FOLDER_DOT_CLASS_NAME, FOLDER_DOT_LABEL } from "../components/sidebar/folderDot";
 import { Button } from "../components/ui/button";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { contextMenuSourceOf } from "../contextMenuSource";
@@ -12,6 +10,13 @@ import { cn } from "../lib/utils";
 import { readLocalApi } from "../localApi";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
 import { openThreads } from "../spaces/inbox";
+import { SIGNAL_CLASS_NAME } from "../spaces/SignalMarks";
+import {
+  SIGNAL_LABEL,
+  summarizeSignals,
+  threadSignal,
+  type ThreadSignal,
+} from "../spaces/threadSignal";
 import { useUiStateStore } from "../uiStateStore";
 import { BotBadge } from "./BotBadge";
 import { BotDialog } from "./BotDialog";
@@ -30,12 +35,12 @@ import type { MonkeyMotion } from "./MonkeyFace";
 const FACE_BUTTON_CLASS_NAME =
   "relative shrink-0 cursor-pointer rounded-full outline-none hover:brightness-110 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 
-const DOT_MOTION = {
+const SIGNAL_MOTION = {
   attention: "attention",
   failed: "attention",
-  unread: "done",
+  done: "done",
   working: "working",
-} as const satisfies Record<keyof typeof FOLDER_DOT_LABEL, MonkeyMotion>;
+} as const satisfies Record<ThreadSignal, MonkeyMotion>;
 
 export type StartBot = (bot: Bot, group: SidebarProjectSnapshot) => void;
 
@@ -219,8 +224,14 @@ export const BotsSection = memo(function BotsSection({
     >
       {bots.map((bot) => {
         const botThreads = open.filter((thread) => findBotForThreadGroup([bot], thread.group));
-        const dot = resolveSidebarFolderDot(botThreads);
-        const motion = dot ? DOT_MOTION[dot] : botThreads.length > 0 ? "still" : "sleeping";
+        const now = new Date().toISOString();
+        const summary = summarizeSignals(botThreads.map((thread) => threadSignal(thread, now)));
+        const signal = summary.tone ?? (summary.working ? "working" : null);
+        const motion = signal
+          ? SIGNAL_MOTION[signal]
+          : botThreads.length > 0
+            ? "still"
+            : "sleeping";
         return (
           <SharedTooltipTrigger
             key={bot.id}
@@ -241,14 +252,14 @@ export const BotsSection = memo(function BotsSection({
           >
             <BotBadge bot={bot} size="lg" motion={motion} />
             <span className="sr-only">{bot.name}</span>
-            {dot ? (
+            {signal ? (
               <span
                 className={cn(
                   "absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-sidebar",
-                  FOLDER_DOT_CLASS_NAME[dot],
+                  SIGNAL_CLASS_NAME[signal],
                 )}
               >
-                <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
+                <span className="sr-only">{m(SIGNAL_LABEL[signal])}</span>
               </span>
             ) : null}
           </SharedTooltipTrigger>

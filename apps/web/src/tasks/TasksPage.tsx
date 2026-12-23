@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   groupIconFallbacks,
   pickableProjectGroups,
@@ -30,7 +31,13 @@ import { workspaceAreaProps } from "../lib/workspaceFocus";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
 import { SpaceTabs } from "../spaces/SpaceTabs";
 import { groupsInSpace, isGroupInSpace, useSpacesStore, type Space } from "../spaces/spacesStore";
-import { useAllEnvironmentProjectSnapshotsReady } from "../state/entities";
+import { useThreadSignals } from "../spaces/inbox";
+import type { ThreadSignal } from "../spaces/threadSignal";
+import {
+  useAllEnvironmentProjectSnapshotsReady,
+  useDelegatedUnderParent,
+  useVisibleThreadShells,
+} from "../state/entities";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { groupProjectKey, ProjectSelect } from "./ProjectSelect";
 import { addTaskToThreadDraft, openTaskThread } from "./sendTask";
@@ -92,6 +99,7 @@ function TaskSectionList({
   groups,
   spaces,
   activeSpace,
+  signalByThread,
   actions,
   onAdd,
 }: {
@@ -100,6 +108,7 @@ function TaskSectionList({
   groups: readonly SidebarProjectSnapshot[];
   spaces: readonly Space[];
   activeSpace: Space | null;
+  signalByThread: ReadonlyMap<string, ThreadSignal | null>;
   actions: TaskActions;
   onAdd: () => void;
 }) {
@@ -157,6 +166,11 @@ function TaskSectionList({
                 ? (spaces.find((space) => space.id === task.spaceId)?.name ?? null)
                 : null
             }
+            signal={
+              task.thread === null
+                ? null
+                : (signalByThread.get(scopedThreadKey(task.thread)) ?? null)
+            }
             actions={actions}
           />
         ))}
@@ -178,6 +192,11 @@ export function TasksPage() {
   const spaces = useSpacesStore((state) => state.spaces);
   const activeSpaceId = useSpacesStore((state) => state.activeSpaceId);
   const activeSpace = spaces.find((space) => space.id === activeSpaceId) ?? null;
+  const signals = useThreadSignals({
+    threads: useVisibleThreadShells(),
+    delegatedUnderParent: useDelegatedUnderParent(),
+  });
+  const signalByThread = new Map(signals.map((entry) => [entry.key, entry.signal]));
   const [showDone, setShowDone] = useState(false);
   // A task finished on this visit stays in place, so a wrong click can be undone.
   const [openedAt] = useState(() => Date.now());
@@ -307,6 +326,7 @@ export function TasksPage() {
                   groups={groups}
                   spaces={spaces}
                   activeSpace={activeSpace}
+                  signalByThread={signalByThread}
                   actions={actions}
                   onAdd={() => {
                     setChosenProjectKey(

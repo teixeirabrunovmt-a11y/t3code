@@ -57,6 +57,15 @@ function nameInitial(name: string): string {
   return first?.segment.toUpperCase() ?? "";
 }
 
+/** The name beside the mark, without the emoji the mark already shows. */
+export function nameBesideMark(name: string): string {
+  const trimmed = name.trim();
+  const [first] = graphemes.segment(trimmed);
+  if (!first || !/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(first.segment))
+    return name;
+  return trimmed.slice(first.segment.length).trim();
+}
+
 /** A space's round mark, or the "all projects" mark for `null`. */
 export function SpaceBadge({ space, active = false }: { space: Space | null; active?: boolean }) {
   return (
