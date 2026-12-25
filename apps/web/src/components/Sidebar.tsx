@@ -131,7 +131,13 @@ import {
 } from "../sidebarProjectGrouping";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import { BotsSection } from "../bots/BotsSection";
-import { isBotInGroup, setBotInGroup, useBotsStore, type Bot } from "../bots/botsStore";
+import {
+  isBotInGroup,
+  newCaptainDraft,
+  setBotInGroup,
+  useBotsStore,
+  type Bot,
+} from "../bots/botsStore";
 import { useOpenCaptain } from "../bots/captainConversation";
 import { InboxButton } from "../spaces/InboxButton";
 import { useInbox, useThreadSignals } from "../spaces/inbox";
@@ -1509,7 +1515,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) => {
       const api = readLocalApi();
       if (!api) return;
-      const { bots, setEditor: setBotEditor, updateBot } = useBotsStore.getState();
+      const { bots, createBot, updateBot } = useBotsStore.getState();
       void (async () => {
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
@@ -1569,10 +1575,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             openProjectSettings(group);
             return;
           case "new-bot":
-            setBotEditor({
-              kind: "create",
-              projectKeys: group.memberProjects.map((member) => member.physicalProjectKey),
-            });
+            startBotThread(
+              createBot(
+                newCaptainDraft(
+                  bots,
+                  gt`${{ project: group.displayName }} captain`,
+                  group.memberProjects.map((member) => member.physicalProjectKey),
+                ),
+              ),
+              group,
+            );
             return;
           case "new-space":
             useSpacesStore.getState().setEditor({

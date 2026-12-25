@@ -28,7 +28,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { Textarea } from "../components/ui/textarea";
 import { useEnvironmentSettings, usePrimarySettings } from "../hooks/useSettings";
 import { getCustomModelOptionsByInstance } from "../modelSelection";
@@ -36,25 +35,15 @@ import {
   providerInstanceEntriesFor,
   resolveProjectDefaultProviderModelSelection,
 } from "../providerInstances";
-import { cn } from "../lib/utils";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
-import { ProjectsField } from "../spaces/dialogFields";
+import { ColorField, ProjectsField } from "../spaces/dialogFields";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import {
   primaryServerProvidersIgnoringCheckedAtAtom,
   providersIgnoringCheckedAtAtom,
 } from "../state/server";
 import { BotBadge } from "./BotBadge";
-import {
-  isBotInGroup,
-  setBotInGroup,
-  useBotsStore,
-  type Bot,
-  type BotDraft,
-  type BotEditor,
-} from "./botsStore";
-import { MonkeyFace } from "./MonkeyFace";
-import { MONKEYS, nextMonkey, type MonkeyId } from "./monkeys";
+import { isBotInGroup, setBotInGroup, useBotsStore, type Bot, type BotDraft } from "./botsStore";
 
 const PROJECT_DEFAULT = "default";
 
@@ -151,79 +140,26 @@ function ModelField({
   );
 }
 
-function MonkeyPicker({ value, onPick }: { value: MonkeyId; onPick: (monkey: MonkeyId) => void }) {
-  const gt = useGT();
-  const m = useMessages();
-  return (
-    <section aria-label={gt`Face`} className="flex flex-col gap-2">
-      <p className="text-sm font-medium">{gt`Face`}</p>
-      <div className="grid grid-cols-4 gap-1 sm:grid-cols-8">
-        {MONKEYS.map((monkey) => (
-          <SharedTooltipTrigger
-            key={monkey.id}
-            render={
-              <button
-                type="button"
-                aria-label={m(monkey.label)}
-                aria-pressed={value === monkey.id}
-                onClick={() => onPick(monkey.id)}
-                className={cn(
-                  "grid cursor-pointer place-items-center rounded-lg p-1.5 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                  value === monkey.id && "bg-accent ring-1 ring-ring ring-inset",
-                )}
-              />
-            }
-            label={m(monkey.label)}
-          >
-            <span className="size-10">
-              <MonkeyFace monkey={monkey.id} />
-            </span>
-          </SharedTooltipTrigger>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function newBotDraft(bots: readonly Bot[], projectKeys: readonly string[]): BotDraft {
-  return {
-    name: "",
-    monkey: nextMonkey(bots.map((bot) => bot.monkey)),
-    instructions: "",
-    modelSelection: null,
-    runtimeMode: null,
-    projectKeys,
-  };
-}
-
-/** Mount it with a key per editor: the form reads its starting values once. */
+/** Mount it with a key per captain: the form reads its starting values once. */
 export function BotDialog({
-  editor,
+  bot,
   groups,
-  onCreated,
 }: {
-  editor: Exclude<BotEditor, { kind: "memory" }>;
+  bot: Bot;
   groups: readonly SidebarProjectSnapshot[];
-  onCreated: (bot: Bot) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const threadGroupsEnabled = usePrimarySettings((settings) => settings.threadGroupsEnabled);
   const id = useId();
-  const bots = useBotsStore((state) => state.bots);
   const setEditor = useBotsStore((state) => state.setEditor);
-  const createBot = useBotsStore((state) => state.createBot);
   const updateBot = useBotsStore((state) => state.updateBot);
-  const [draft, setDraft] = useState<BotDraft>(
-    () =>
-      (editor.kind === "edit" ? bots.find((bot) => bot.id === editor.botId) : undefined) ??
-      newBotDraft(bots, editor.kind === "create" ? editor.projectKeys : []),
-  );
+  const [draft, setDraft] = useState<BotDraft>(bot);
   const update = (change: Partial<BotDraft>) => setDraft((current) => ({ ...current, ...change }));
   const name = draft.name.trim();
   const permissionLabel = (mode: RuntimeMode | null) =>
     mode === null ? gt`Project default` : m(runtimeModeConfig[mode].label);
-  const isIncomplete = name === "" || (editor.kind === "create" && draft.projectKeys.length === 0);
+  const isIncomplete = name === "";
   return (
     <Dialog
       open
@@ -239,25 +175,15 @@ export function BotDialog({
             // A portalled picker's own form events bubble here through React.
             if (event.target !== event.currentTarget || isIncomplete) return;
             setEditor(null);
-            if (editor.kind === "create") {
-              onCreated(createBot({ ...draft, name }));
-              return;
-            }
-            const current = bots.find((bot) => bot.id === editor.botId);
-            if (current) updateBot({ ...draft, id: current.id, home: current.home, name });
+            updateBot({ ...draft, id: bot.id, home: bot.home, name });
           }}
         >
           <DialogHeader>
-            <DialogTitle>{editor.kind === "edit" ? gt`Edit captain` : gt`New captain`}</DialogTitle>
+            <DialogTitle>
+              <T>Edit captain</T>
+            </DialogTitle>
             <DialogDescription>
-              {editor.kind === "edit" ? (
-                <T>A conversation keeps the settings it started with. Notes apply right away.</T>
-              ) : (
-                <T>
-                  A captain looks after work for you: it splits it into threads, checks them and
-                  reports back. You tell it what for in the chat.
-                </T>
-              )}
+              <T>A conversation keeps the settings it started with. Notes apply right away.</T>
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
@@ -272,12 +198,11 @@ export function BotDialog({
                   autoFocus
                   maxLength={40}
                   value={draft.name}
-                  placeholder={gt`App caretaker`}
                   onChange={(event) => update({ name: event.target.value })}
                 />
               </div>
             </div>
-            <MonkeyPicker value={draft.monkey} onPick={(monkey) => update({ monkey })} />
+            <ColorField value={draft.color} onChange={(color) => update({ color })} />
             <ProjectsField
               groups={groups}
               isChecked={(group) => isBotInGroup(draft, group)}
@@ -352,7 +277,7 @@ export function BotDialog({
               <T context="button, closes a dialog without saving">Cancel</T>
             </Button>
             <Button type="submit" disabled={isIncomplete}>
-              {editor.kind === "edit" ? gt`Save` : gt`Create and talk`}
+              <T>Save</T>
             </Button>
           </DialogFooter>
         </form>

@@ -48,6 +48,7 @@ import {
   WorkspaceBreadcrumbSeparator,
   WorkspaceBreadcrumbText,
 } from "../WorkspaceBreadcrumb";
+import { CallCaptainButton } from "~/bots/CallCaptainButton";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
@@ -455,6 +456,15 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+      {/* A pop-out is pinned to its thread, and the captain's conversation is another. */}
+      {isServerThread && canOperateThread && activeProject && onNewThreadInProject ? (
+        <CallCaptainButton
+          thread={activeThreadRef}
+          title={activeThreadTitle}
+          project={activeProject}
+          projectName={activeProjectName ?? activeProject.title}
+        />
+      ) : null}
     </div>
   );
 });

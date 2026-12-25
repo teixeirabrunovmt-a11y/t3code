@@ -11,7 +11,7 @@ import { create } from "zustand";
 
 import { randomUUID } from "../lib/utils";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
-import { MONKEYS, nextMonkey, type MonkeyId } from "./monkeys";
+import { SPACE_COLORS, type SpaceColor } from "../spaces/spacesStore";
 
 export const BOTS_STORAGE_KEY = "t3code:bots:v1";
 /** Marks a dragged bot; its data is the bot id. */
@@ -38,7 +38,7 @@ export interface Bot {
   /** Also names its memory files and its thread group, so a rename keeps both. */
   readonly id: string;
   readonly name: string;
-  readonly monkey: MonkeyId;
+  readonly color: SpaceColor;
   /** Standing instructions. Usually empty: a captain writes its own rules from what the user says. */
   readonly instructions: string;
   /** `null` uses the project's default. */
@@ -54,8 +54,7 @@ export type BotDraft = Omit<Bot, "id" | "home">;
 
 export type BotEditor =
   | { readonly kind: "edit"; readonly botId: string }
-  | { readonly kind: "memory"; readonly botId: string }
-  | { readonly kind: "create"; readonly projectKeys: readonly string[] };
+  | { readonly kind: "memory"; readonly botId: string };
 
 interface PersistedBots {
   readonly bots: readonly Bot[];
@@ -73,6 +72,34 @@ export function slug(value: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 32)
     .replace(/-+$/, "");
+}
+
+const AUTOMATIC_COLORS = ["teal", "violet", "blue", "pink", "green", "orange", "red"] as const;
+
+/** The color the fewest captains use, so colors repeat only once all are taken. */
+export function nextColor(used: readonly SpaceColor[]): SpaceColor {
+  const uses = (color: SpaceColor) => used.filter((other) => other === color).length;
+  return AUTOMATIC_COLORS.reduce((best, color) => (uses(color) < uses(best) ? color : best));
+}
+
+/** A captain ready to work: there is nothing to set up, and everything can change later. */
+export function newCaptainDraft(
+  bots: readonly Bot[],
+  name: string,
+  projectKeys: readonly string[],
+): BotDraft {
+  // The server takes 80 characters for a group's name.
+  const base = name.slice(0, 72);
+  let free = base;
+  for (let count = 2; bots.some((bot) => bot.name === free); count++) free = `${base} ${count}`;
+  return {
+    name: free,
+    color: nextColor(bots.map((bot) => bot.color)),
+    instructions: "",
+    modelSelection: null,
+    runtimeMode: null,
+    projectKeys,
+  };
 }
 
 function newBotId(name: string): string {
@@ -109,26 +136,26 @@ export function parseBots(raw: string | null): PersistedBots {
   if (typeof parsed !== "object" || parsed === null) return empty;
   const { bots: rawBots } = parsed as Record<string, unknown>;
   if (!Array.isArray(rawBots)) return empty;
-  const savedMonkey = (value: unknown) =>
-    MONKEYS.find(({ id }) => id === (value as { monkey?: unknown } | null)?.monkey)?.id;
-  const used = rawBots.flatMap((value: unknown) => savedMonkey(value) ?? []);
+  const savedColor = (value: unknown) =>
+    SPACE_COLORS.find((color) => color === (value as { color?: unknown } | null)?.color);
+  const used = rawBots.flatMap((value: unknown) => savedColor(value) ?? []);
   const bots = rawBots.flatMap((value: unknown): Bot[] => {
     if (typeof value !== "object" || value === null) return [];
     const bot = value as Record<string, unknown>;
     // The id becomes part of a file name, so anything but a slug is refused.
     if (typeof bot.id !== "string" || !/^[a-z0-9-]{1,48}$/.test(bot.id)) return [];
     if (typeof bot.name !== "string") return [];
-    let monkey = savedMonkey(bot);
-    if (monkey === undefined) {
-      // Saved before bots had monkeys.
-      monkey = nextMonkey(used);
-      used.push(monkey);
+    let color = savedColor(bot);
+    if (color === undefined) {
+      // Saved when captains had animal faces.
+      color = nextColor(used);
+      used.push(color);
     }
     return [
       {
         id: bot.id,
         name: bot.name,
-        monkey,
+        color,
         instructions: typeof bot.instructions === "string" ? bot.instructions : "",
         modelSelection: parseModelSelection(bot.modelSelection),
         runtimeMode: RUNTIME_MODES.find((mode) => mode === bot.runtimeMode) ?? null,
@@ -167,12 +194,11 @@ export function botsForGroups(
 }
 
 /** The thread group that marks a bot's threads. The server stores it with each thread. */
-export function botThreadGroup(bot: Pick<Bot, "id" | "name" | "monkey">): ThreadGroup {
-  const { emoji } = MONKEYS.find(({ id }) => id === bot.monkey)!;
+export function botThreadGroup(bot: Pick<Bot, "id" | "name" | "color">): ThreadGroup {
   return {
     id: `${BOT_GROUP_PREFIX}${bot.id}` as ThreadGroup["id"],
     name: bot.name,
-    icon: { kind: "emoji", emoji },
+    icon: { kind: "lucide", name: "bot", color: bot.color },
   };
 }
 

@@ -1,4 +1,4 @@
-# T3 Code com Spaces, captains, Tasks, Notes e os temas Névoa e Mata
+# T3 Code com Spaces, captains, Tasks, Notes e os temas Vidro, Névoa e Mata
 
 Este fork muda só a interface do [T3 Code](https://github.com/pingdotgg/t3code). Ele roda dentro do app de desktop oficial, na versão **0.1.17** (confira em **About T3 Code**).
 
@@ -26,10 +26,10 @@ Este fork muda só a interface do [T3 Code](https://github.com/pingdotgg/t3code)
 
    ```powershell
    New-Item -ItemType Directory -Force "$HOME\.t3\userdata\themes"
-   Copy-Item mata\mata3\nevoa.*, mata\mata2\mata.json, mata\mata2\mata.jpg "$HOME\.t3\userdata\themes"
+   Copy-Item mata\vidro\vidro.*, mata\mata3\nevoa.*, mata\mata2\mata.json, mata\mata2\mata.jpg "$HOME\.t3\userdata\themes"
    ```
 
-   Depois escolha **Névoa** (serras com neblina) ou **Mata** (floresta com araucárias) em **Settings → Appearance**.
+   Depois escolha **Vidro** (menus em vidro sobre um vale desfocado), **Névoa** (serras com neblina) ou **Mata** (floresta com araucárias) em **Settings → Appearance**.
 
 5. O ícone do atalho é opcional: em **Propriedades → Alterar ícone**, escolha `mata\icon\nevoa-t3.ico`. O anterior, com árvores, é o `mata-t3.ico`.
 
@@ -41,7 +41,11 @@ O fork acompanha uma versão do app. Siga "Keep your fork up to date" em [docs/u
 
 ## Captains
 
-Um captain é um agente que cuida de projetos: você conversa com ele, e ele abre e acompanha outras threads. Crie em **New captain**, na barra lateral, com um nome, um rosto e os projetos. Ele pergunta antes de fazer merge ou publicar.
+Você trabalha direto nas threads e chama um captain quando quer que ele leve algo até o fim. Em qualquer thread, clique em **Call captain** e escolha: levar até o fim, conferir o resultado, dividir em partes ou outra coisa. O pedido fica pronto na conversa do captain, e só vai quando você enviar.
+
+Não há nada para configurar: o primeiro clique cria o captain daquele projeto. Para mudar nome, cor, modelo ou instruções, clique com o botão direito no elmo dele. Ele é instruído a perguntar antes de fazer merge ou publicar.
+
+O elmo mostra o estado: olha de um lado para o outro quando está trabalhando, encara você com os olhos coral quando precisa de algo e dorme quando não há nada aberto. Com as animações do sistema desligadas, ele fica parado em cada pose.
 
 ## O painel de skills
 
@@ -63,17 +67,17 @@ O autor vem do `npx skills add`. Para skills instaladas de outro jeito, escreva 
 
 `name` e `author` são opcionais. Para sugerir grupos no painel, escreva `~/.t3/scratch/skill-groups.json` com `{ "version": 1, "id": "1", "groups": [{ "name": "Design", "skills": ["impeccable"] }] }`.
 
-## Mudar o tema, os macacos ou o ícone
+## Mudar o tema ou o ícone
 
 Precisa de Python com `numpy`, `Pillow` e `opencv-python`. Rode cada script dentro da pasta dele.
 
-| Para mudar     | Edite                                                   | Depois rode                                                                   |
-| -------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Cores e estilo | `mata2/src/mata.css` e as cores em `mata2/src/build.py` | `python build.py`, que gera `mata2/mata.json`                                 |
-| Paisagem       | `mata2/src/paint.py`                                    | `python paint.py`, que gera `mata2/mata.jpg`                                  |
-| Névoa          | `mata3/src/paint.py` e `mata3/src/build.py`             | `python paint.py` e `python build.py`, que geram `mata3/nevoa.*`              |
-| Macacos        | `bots/anim.py`                                          | `python export.py ../../apps/web/src/bots/monkeyFacets.ts`, depois `vp build` |
-| Ícone          | `bots/nevoaicon.py`                                     | `python brand.py`, que gera `icon/nevoa-t3.ico` e os ícones do app            |
+| Para mudar     | Edite                                                              | Depois rode                                                        |
+| -------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Cores e estilo | `mata2/src/mata.css` e as cores em `mata2/src/build.py`            | `python build.py`, que gera `mata2/mata.json`                      |
+| Paisagem       | `mata2/src/paint.py`                                               | `python paint.py`, que gera `mata2/mata.jpg`                       |
+| Vidro          | `vidro/src/vidro.css`, `vidro/src/build.py` e `vidro/src/paint.py` | `python paint.py` e `python build.py`, que geram `vidro/vidro.*`   |
+| Névoa          | `mata3/src/paint.py` e `mata3/src/build.py`                        | `python paint.py` e `python build.py`, que geram `mata3/nevoa.*`   |
+| Ícone          | `bots/nevoaicon.py`                                                | `python brand.py`, que gera `icon/nevoa-t3.ico` e os ícones do app |
 
 `mata2/src/build.py` usa `neon/mata.json` como base, e `mata3/src/build.py` usa `mata2/mata.json`.
 

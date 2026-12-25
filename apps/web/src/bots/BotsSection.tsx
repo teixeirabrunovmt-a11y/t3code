@@ -16,16 +16,17 @@ import { useUiStateStore } from "../uiStateStore";
 import { BotBadge } from "./BotBadge";
 import { BotDialog } from "./BotDialog";
 import { BotMemoryDialog } from "./BotMemoryDialog";
+import type { CaptainMotion } from "./captainHelmet";
 import {
   BOT_DRAG_TYPE,
   botsForGroups,
   findBotForThreadGroup,
   isBotInGroup,
+  newCaptainDraft,
   setBotInGroup,
   useBotsStore,
   type Bot,
 } from "./botsStore";
-import type { MonkeyMotion } from "./MonkeyFace";
 
 const FACE_BUTTON_CLASS_NAME =
   "relative shrink-0 cursor-pointer rounded-full outline-none hover:brightness-110 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
@@ -35,7 +36,7 @@ const SIGNAL_MOTION = {
   failed: "attention",
   done: "done",
   working: "working",
-} as const satisfies Record<ThreadSignal, MonkeyMotion>;
+} as const satisfies Record<ThreadSignal, CaptainMotion>;
 
 /** `group` is where to start a captain that has no project yet. */
 export type StartBot = (bot: Bot, group: SidebarProjectSnapshot | null) => void;
@@ -188,33 +189,44 @@ export const BotsSection = memo(function BotsSection({
   const m = useMessages();
   const allBots = useBotsStore((state) => state.bots);
   const editor = useBotsStore((state) => state.editor);
-  const setEditor = useBotsStore((state) => state.setEditor);
+  const createBot = useBotsStore((state) => state.createBot);
   const updateBot = useBotsStore((state) => state.updateBot);
   const lastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const showMenu = useBotMenu(onStart);
   const bots = botsForGroups(allBots, groups);
   const open = openThreads({ threads, delegatedUnderParent, lastVisitedAtById });
-  const memoryBot =
-    editor?.kind === "memory" ? allBots.find((bot) => bot.id === editor.botId) : undefined;
+  const editedBot = editor === null ? undefined : allBots.find((bot) => bot.id === editor.botId);
+
+  const pickGroup = async (event: ReactMouseEvent<HTMLButtonElement>) => {
+    // With one project in sight there is nothing to choose.
+    if (groups.length <= 1) return groups[0];
+    const box = event.currentTarget.getBoundingClientRect();
+    const clicked = await readLocalApi()?.contextMenu.show(
+      groups.map((group) => ({ id: group.projectKey, label: group.displayName })),
+      { x: box.left, y: box.bottom },
+      contextMenuSourceOf(event),
+    );
+    return groups.find((candidate) => candidate.projectKey === clicked);
+  };
 
   const start = async (bot: Bot, event: ReactMouseEvent<HTMLButtonElement>) => {
     if (bot.projectKeys.length > 0 || bot.home !== null) {
       onStart(bot, null);
       return;
     }
-    const api = readLocalApi();
-    if (!api || groups.length === 0) return;
-    const box = event.currentTarget.getBoundingClientRect();
-    const clicked = await api.contextMenu.show(
-      groups.map((group) => ({ id: group.projectKey, label: group.displayName })),
-      { x: box.left, y: box.bottom },
-      contextMenuSourceOf(event),
-    );
-    const group = groups.find((candidate) => candidate.projectKey === clicked);
+    const group = await pickGroup(event);
     if (!group) return;
     const placed = setBotInGroup(bot, group, true);
     updateBot(placed);
     onStart(placed, group);
+  };
+
+  const create = async (event: ReactMouseEvent<HTMLButtonElement>) => {
+    const group = await pickGroup(event);
+    if (!group) return;
+    const name = gt`${{ project: group.displayName }} captain`;
+    const keys = group.memberProjects.map((member) => member.physicalProjectKey);
+    onStart(createBot(newCaptainDraft(allBots, name, keys)), group);
   };
 
   return (
@@ -273,16 +285,7 @@ export const BotsSection = memo(function BotsSection({
             size={bots.length === 0 ? "xs" : "icon-xs"}
             variant="ghost-muted"
             aria-label={gt`New captain`}
-            onClick={() =>
-              setEditor({
-                kind: "create",
-                // With one project in sight there is nothing to choose.
-                projectKeys:
-                  groups.length === 1
-                    ? groups[0]!.memberProjects.map((member) => member.physicalProjectKey)
-                    : [],
-              })
-            }
+            onClick={(event) => void create(event)}
           />
         }
         label={gt`New captain`}
@@ -291,16 +294,11 @@ export const BotsSection = memo(function BotsSection({
         <PlusIcon aria-hidden />
         {bots.length === 0 ? gt`New captain` : null}
       </SharedTooltipTrigger>
-      {editor === null ? null : editor.kind !== "memory" ? (
-        <BotDialog
-          key={editor.kind === "edit" ? editor.botId : "create"}
-          editor={editor}
-          groups={allGroups}
-          onCreated={(bot) => onStart(bot, null)}
-        />
-      ) : memoryBot ? (
-        <BotMemoryDialog key={memoryBot.id} bot={memoryBot} groups={allGroups} />
-      ) : null}
+      {editor === null || !editedBot ? null : editor.kind === "edit" ? (
+        <BotDialog key={editedBot.id} bot={editedBot} groups={allGroups} />
+      ) : (
+        <BotMemoryDialog key={editedBot.id} bot={editedBot} groups={allGroups} />
+      )}
     </section>
   );
 });

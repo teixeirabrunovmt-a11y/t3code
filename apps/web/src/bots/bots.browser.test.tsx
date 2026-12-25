@@ -90,16 +90,25 @@ it("creates a captain, starts its conversation, and comes back to it", async () 
   await expect
     .element(page.getByRole("button", { name: "render", exact: true }).first())
     .toBeVisible();
+  // The only project is taken as is, and nothing has to be filled in.
   await page.getByRole("button", { name: "New captain" }).click();
+  await expect.element(page.getByText("Tell render captain what to look after")).toBeVisible();
+  useBotsStore.getState().setBotHome(useBotsStore.getState().bots[0]!.id, null);
+
+  await page
+    .getByRole("region", { name: "Captains" })
+    .getByRole("button", { name: "render captain" })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit captain" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("Nova");
-  await page.getByRole("button", { name: "Orangutan" }).click();
-  // The only project is already chosen.
+  await page.getByRole("radio", { name: "Pink" }).click({ force: true });
   await expect.element(page.getByRole("checkbox", { name: "render" })).toBeChecked();
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByRole("textbox", { name: "Instructions" }).fill("Review with care.");
   await page.getByRole("combobox", { name: "Permissions" }).click();
   await page.getByRole("option", { name: "Supervised" }).click();
-  await page.getByRole("button", { name: "Create and talk" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Talk to Nova" }).click();
 
   await expect.element(page.getByText("Tell Nova what to look after")).toBeVisible();
   await expect.element(page.getByText("Supervised").first()).toBeVisible();
@@ -121,7 +130,11 @@ it("creates a captain, starts its conversation, and comes back to it", async () 
     projectId: PROJECT_ID,
     title: "Fix the login",
     runtimeMode: "approval-required",
-    group: { id: `bot-${bot.id}`, name: "Nova", icon: { kind: "emoji", emoji: "🦧" } },
+    group: {
+      id: `bot-${bot.id}`,
+      name: "Nova",
+      icon: { kind: "lucide", name: "bot", color: "pink" },
+    },
   });
   const text = launches[0]!.initialMessage!.text;
   expect(text.startsWith("Fix the login\n\n<t3_bot")).toBe(true);
@@ -155,7 +168,7 @@ it("shows and saves a captain's notes, without overwriting what it just wrote", 
   await using _app = await openApp();
   useBotsStore.getState().createBot({
     name: "Nova",
-    monkey: "gorilla",
+    color: "blue",
     instructions: "",
     modelSelection: null,
     runtimeMode: null,
@@ -181,7 +194,7 @@ it("links a captain's conversation and its crew, both ways", async () => {
   const captain: Bot = {
     id: "nova",
     name: "Nova",
-    monkey: "gorilla",
+    color: "blue",
     instructions: "",
     modelSelection: null,
     runtimeMode: null,
@@ -204,4 +217,25 @@ it("links a captain's conversation and its crew, both ways", async () => {
   await expect.element(member).toHaveAttribute("aria-current", "page");
   await crew.getByRole("button", { name: "Nova" }).click();
   await expect.element(member).not.toHaveAttribute("aria-current");
+});
+
+it("hands a thread to a captain it makes on the spot, and to the same one next time", async () => {
+  await using _app = await openApp();
+  const call = page.getByRole("button", { name: "Call captain" });
+  await call.click();
+  await page.getByRole("menuitem", { name: "Take this to the end" }).click();
+  await expect.element(page.getByText("Tell render captain what to look after")).toBeVisible();
+  const composer = page.getByTestId("composer-editor");
+  await vi.waitFor(() =>
+    expect(composer.element().textContent).toMatch(/Take .*Thread thread-first.* to the end/),
+  );
+  await expect.element(call).not.toBeInTheDocument();
+
+  await page.getByText("Thread thread-first").first().click();
+  await call.click();
+  await page.getByRole("menuitem", { name: "Check the result" }).click();
+  await vi.waitFor(() =>
+    expect(composer.element().textContent).toMatch(/to the end[^]*Check the work in/),
+  );
+  expect(useBotsStore.getState().bots).toHaveLength(1);
 });

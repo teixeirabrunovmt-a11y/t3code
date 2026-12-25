@@ -1,7 +1,9 @@
-import { ThreadGroup, type ModelSelection } from "@t3tools/contracts";
+import { ThreadGroup, type ModelSelection, type ScopedThreadRef } from "@t3tools/contracts";
+import { threadLinkRefs } from "@t3tools/shared/threadLinks";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
+import { SPACE_COLORS, type SpaceColor } from "../spaces/spacesStore";
 import { botMemoryFileName, botMessageBlock, withoutBotBlock } from "./botMessage";
 import {
   botsForGroups,
@@ -9,19 +11,22 @@ import {
   findBotForThreadGroup,
   findCaptainOfCrewThread,
   isBotInGroup,
+  newCaptainDraft,
+  nextColor,
   parseBots,
   setBotInGroup,
   slug,
   type Bot,
 } from "./botsStore";
-import { MONKEYS, nextMonkey } from "./monkeys";
+import { withCaptainCall } from "./captainCall";
+import { helmetImage, helmetPolygons, movesAt } from "./captainHelmet";
 
 const isThreadGroup = Schema.is(ThreadGroup);
 
 const nova: Bot = {
   id: "nova-1a2b3c4d",
   name: "Nova",
-  monkey: "mandrill",
+  color: "teal",
   instructions: "Review with care.",
   modelSelection: null,
   runtimeMode: "auto",
@@ -74,25 +79,78 @@ describe("bot message block", () => {
   });
 });
 
-describe("bot faces", () => {
-  it("gives bots saved with an emoji, or an unknown monkey, a monkey each", () => {
-    const { monkey: _monkey, ...old } = { ...nova, emoji: "🦊", color: "blue", disc: false };
-    const saved = [old, { ...nova, monkey: "gorilla" as const }, { ...old, monkey: "yeti" }];
+describe("captain marks", () => {
+  it("gives captains saved with an animal face a color each", () => {
+    const { color: _color, ...rest } = nova;
+    const old = { ...rest, monkey: "gorilla" };
+    const saved = [old, { ...nova, color: "blue" as const }, { ...old, color: "gold" }];
     const { bots } = parseBots(JSON.stringify({ bots: saved }));
-    expect(bots.map((bot) => bot.monkey)).toEqual(["lion-tamarin", "gorilla", "mandrill"]);
+    expect(bots.map((bot) => bot.color)).toEqual(["teal", "blue", "violet"]);
+    expect(bots[0]).not.toHaveProperty("monkey");
     expect(bots[1]).toEqual(saved[1]);
   });
 
-  it("repeats a monkey only once all are taken", () => {
-    const all = MONKEYS.map((monkey) => monkey.id);
-    expect(nextMonkey(all.slice(0, -1))).toBe(all.at(-1));
-    expect(nextMonkey([...all, all[0]!])).toBe(all[1]);
+  it("repeats a color only once all are taken", () => {
+    const used: SpaceColor[] = [];
+    for (let count = 0; count < 7; count++) used.push(nextColor(used));
+    expect(new Set(used).size).toBe(7);
+    expect(nextColor(used)).toBe(used[0]);
   });
 
-  it("gives every monkey's thread group an icon the server accepts", () => {
-    for (const { id } of MONKEYS) {
-      expect(isThreadGroup(botThreadGroup({ ...nova, monkey: id }))).toBe(true);
+  it("gives every color's thread group an icon the server accepts", () => {
+    for (const color of SPACE_COLORS) {
+      expect(isThreadGroup(botThreadGroup({ ...nova, color }))).toBe(true);
     }
+  });
+
+  it("names a new captain apart from the others, within what the server takes", () => {
+    const first = newCaptainDraft([nova], "Nova", ["local:/web"]);
+    expect(first).toMatchObject({ name: "Nova 2", color: "violet", projectKeys: ["local:/web"] });
+    const long = newCaptainDraft([], "x".repeat(200), []);
+    expect(isThreadGroup(botThreadGroup({ ...nova, ...long }))).toBe(true);
+  });
+});
+
+describe("captain helmet", () => {
+  const motions = ["still", "lively", "working", "attention", "done", "sleeping"] as const;
+
+  it("stays inside its square, however the head turns", () => {
+    for (const motion of motions) {
+      for (let seconds = 0; seconds < 8; seconds += 0.25) {
+        const points = helmetPolygons("teal", motion, seconds, true).flatMap(
+          ({ points }) => points,
+        );
+        expect(Math.min(...points.flat())).toBeGreaterThanOrEqual(0);
+        expect(Math.max(...points.flat())).toBeLessThanOrEqual(100);
+      }
+    }
+  });
+
+  it("looks different in every state, also without motion", () => {
+    const images = motions
+      .filter((motion) => motion !== "lively")
+      .map((motion) => helmetImage("blue", motion, true));
+    expect(new Set(images).size).toBe(images.length);
+  });
+
+  it("rests after it nods", () => {
+    expect(movesAt("done", 0)).toBe(true);
+    expect(movesAt("done", 5)).toBe(false);
+    expect(movesAt("sleeping", 0)).toBe(false);
+  });
+});
+
+describe("calling a captain", () => {
+  const thread = { environmentId: "env", threadId: "t-1" } as unknown as ScopedThreadRef;
+
+  it("links the thread and keeps what was already written", () => {
+    const text = withCaptainCall("Be quick.", "finish", thread, "Fix [the] login");
+    expect(text.startsWith("Be quick.\n\nTake [")).toBe(true);
+    expect(threadLinkRefs(text, thread.environmentId)).toMatchObject([thread]);
+  });
+
+  it("leaves the cursor after the link when the user says what to do", () => {
+    expect(withCaptainCall("", "other", thread, "Login")).toMatch(/^About \[Login\]\(.+\): $/);
   });
 });
 
@@ -107,7 +165,9 @@ describe("bots store", () => {
   });
 
   it("falls back to safe defaults for values it does not know", () => {
-    const raw = JSON.stringify({ bots: [{ id: "a", name: "A", runtimeMode: "root", color: 3 }] });
+    const raw = JSON.stringify({
+      bots: [{ id: "a", name: "A", runtimeMode: "root", color: 3, monkey: 4 }],
+    });
     expect(parseBots(raw).bots[0]).toMatchObject({
       runtimeMode: null,
       modelSelection: null,
